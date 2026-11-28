@@ -1,0 +1,265 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Faculty;
+use App\Models\QuestionOption;
+use App\Models\Survey;
+use App\Models\SurveyTemplate;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class SurveyWorkflowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_university_unit_can_publish_a_survey_and_view_its_results(): void
+    {
+        $unit = User::factory()->create(['role' => 'university_unit']);
+
+        $this->actingAs($unit)->get(route('admin.surveys.create'))->assertOk();
+
+        $this->post(route('admin.surveys.store'), [
+            'title' => 'University planning survey',
+            'survey_scope' => 'general',
+            'is_active' => '1',
+            'sections' => [[
+                'title' => 'Feedback',
+                'questions' => [[
+                    'question_text' => 'What should the university improve?',
+                    'type' => 'short_text',
+                    'is_required' => true,
+                ]],
+            ]],
+        ])->assertSessionHasNoErrors()->assertRedirect(route('admin.surveys.index'));
+
+        $survey = Survey::where('owner_user_id', $unit->id)->sole();
+        $this->assertSame('university', $survey->scope_level);
+        $this->assertTrue($survey->isAvailableForSubmission());
+        $this->get(route('surveys.show', $survey))->assertOk()->assertSee($unit->name)->assertDontSee($unit->email);
+        $this->get(route('admin.surveys.results', $survey))->assertOk();
+
+        $question = $survey->questions()->sole();
+        $this->assertSame('short_text', $question->type);
+    }
+
+    public function test_repeat_submission_is_rejected_by_cookie_but_another_browser_on_the_same_ip_can_respond(): void
+    {
+        $survey = Survey::create(['title' => 'Course survey']);
+        $option = $this->addScaleQuestion($survey);
+        $cookieName = "survey_{$survey->id}_submitted";
+        $url = route('surveys.submit', $survey);
+        $answers = ['answers' => [$option->question_id => $option->id]];
+
+        $response = $this->post($url, $answers)
+            ->assertRedirect(route('surveys.thankyou'))
+            ->assertCookie($cookieName);
+
+        $this->post($url, $answers)->assertRedirect(route('surveys.thankyou'));
+
+        $this->withCookie($cookieName, $response->getCookie($cookieName)->getValue())
+            ->post($url, $answers)
+            ->assertSessionHas('duplicate_error');
+
+        $this->assertDatabaseCount('survey_responses', 2);
+        $this->assertDatabaseHas('survey_responses', [
+            'survey_id' => $survey->id,
+            'ip_address' => null,
+            'device_hash' => null,
+            'user_agent' => null,
+        ]);
+    }
+
+    public function test_an_option_from_another_question_is_rejected(): void
+    {
+        $survey = Survey::create(['title' => 'Course survey']);
+        $option = $this->addScaleQuestion($survey);
+        $otherOption = $this->addScaleQuestion($survey);
+
+        $this->post(route('surveys.submit', $survey), [
+            'answers' => [
+                $option->question_id => $otherOption->id,
+                $otherOption->question_id => $otherOption->id,
+            ],
+        ])->assertSessionHasErrors("answers.{$option->question_id}");
+
+        $this->assertDatabaseCount('survey_responses', 0);
+    }
+
+    public function test_a_failed_answer_write_rolls_back_the_response(): void
+    {
+        $survey = Survey::create(['title' => 'Course survey']);
+        $option = $this->addScaleQuestion($survey);
+        DB::statement("CREATE TRIGGER reject_answer BEFORE INSERT ON answers BEGIN SELECT RAISE(ABORT, 'Answer write failed'); END");
+
+        try {
+            $this->post(route('surveys.submit', $survey), [
+                'answers' => [$option->question_id => $option->id],
+            ])->assertServerError();
+        } finally {
+            DB::statement('DROP TRIGGER reject_answer');
+        }
+
+        $this->assertDatabaseCount('survey_responses', 0);
+    }
+
+    public function test_survey_closes_at_the_response_limit(): void
+    {
+        $survey = Survey::create([
+            'title' => 'Course survey',
+            'expected_responses' => 1,
+            'auto_close_on_limit' => true,
+        ]);
+        $option = $this->addScaleQuestion($survey);
+        $answers = ['answers' => [$option->question_id => $option->id]];
+
+        $this->post(route('surveys.submit', $survey), $answers)
+            ->assertRedirect(route('surveys.thankyou'));
+        $this->post(route('surveys.submit', $survey), $answers)
+            ->assertRedirect(route('surveys.show', $survey))
+            ->assertSessionHas('survey_closed');
+
+        $this->assertDatabaseCount('survey_responses', 1);
+        $this->assertDatabaseCount('answers', 1);
+        $this->assertFalse((bool) $survey->refresh()->is_active);
+    }
+
+    public function test_faculty_admin_can_view_own_faculty_results_but_not_another_facultys_results(): void
+    {
+        $faculty = Faculty::create(['name_ar' => 'Faculty A']);
+        $otherFaculty = Faculty::create(['name_ar' => 'Faculty B']);
+        $admin = User::factory()->create(['role' => 'faculty_admin', 'faculty_id' => $faculty->id]);
+        $survey = Survey::create(['title' => 'Survey A', 'scope_level' => 'faculty', 'faculty_id' => $faculty->id]);
+        $otherSurvey = Survey::create(['title' => 'Survey B', 'scope_level' => 'faculty', 'faculty_id' => $otherFaculty->id]);
+
+        $this->actingAs($admin)->get(route('admin.surveys.results', $survey))->assertOk();
+
+        foreach (['results', 'export.excel', 'export.pdf', 'analysis.export'] as $action) {
+            $this->get(route("admin.surveys.{$action}", $otherSurvey))->assertForbidden();
+        }
+    }
+
+    public function test_admin_can_close_and_archive_a_survey_with_responses(): void
+    {
+        $admin = User::factory()->create(['role' => 'university_admin']);
+        $survey = Survey::create(['title' => 'University survey', 'scope_level' => 'university', 'owner_user_id' => $admin->id]);
+        $option = $this->addScaleQuestion($survey);
+        $this->post(route('surveys.submit', $survey), [
+            'answers' => [$option->question_id => $option->id],
+        ])->assertRedirect(route('surveys.thankyou'));
+
+        $this->actingAs($admin)->patch(route('admin.surveys.close', $survey))
+            ->assertSessionHas('success');
+        $this->get(route('surveys.show', $survey))->assertViewIs('surveys.closed');
+
+        $this->delete(route('admin.surveys.destroy', $survey))->assertSessionHas('error');
+        $this->patch(route('admin.surveys.archive', $survey))->assertSessionHas('success');
+
+        $this->get(route('admin.surveys.show', $survey))
+            ->assertOk()
+            ->assertSee('مؤرشف')
+            ->assertSee('How was the course?');
+
+        $this->assertNotNull($survey->refresh()->archived_at);
+        $this->assertDatabaseCount('survey_responses', 1);
+        $this->assertDatabaseCount('answers', 1);
+        $this->get(route('admin.surveys.results', $survey))->assertOk();
+    }
+
+    public function test_bulk_close_only_affects_active_surveys_the_admin_can_manage(): void
+    {
+        $faculty = Faculty::create(['name_ar' => 'Faculty A']);
+        $otherFaculty = Faculty::create(['name_ar' => 'Faculty B']);
+        $admin = User::factory()->create(['role' => 'faculty_admin', 'faculty_id' => $faculty->id]);
+        $ownedSurvey = Survey::create([
+            'title' => 'Faculty A survey',
+            'scope_level' => 'faculty',
+            'faculty_id' => $faculty->id,
+            'is_active' => true,
+        ]);
+        $departmentSurvey = Survey::create([
+            'title' => 'Department survey',
+            'scope_level' => 'department',
+            'faculty_id' => $faculty->id,
+            'is_active' => true,
+        ]);
+        $otherSurvey = Survey::create([
+            'title' => 'Faculty B survey',
+            'scope_level' => 'faculty',
+            'faculty_id' => $otherFaculty->id,
+            'is_active' => true,
+        ]);
+        $option = $this->addScaleQuestion($ownedSurvey);
+        $this->post(route('surveys.submit', $ownedSurvey), [
+            'answers' => [$option->question_id => $option->id],
+        ])->assertRedirect(route('surveys.thankyou'));
+
+        $this->actingAs($admin)->get(route('admin.surveys.index'))
+            ->assertOk()
+            ->assertViewHas('activeManageableCount', 1);
+        $this->patch(route('admin.surveys.close-active'))
+            ->assertRedirect(route('admin.surveys.index'))
+            ->assertSessionHas('success');
+
+        $this->assertFalse((bool) $ownedSurvey->refresh()->is_active);
+        $this->assertNull($ownedSurvey->archived_at);
+        $this->assertTrue((bool) $departmentSurvey->refresh()->is_active);
+        $this->assertTrue((bool) $otherSurvey->refresh()->is_active);
+        $this->assertDatabaseCount('survey_responses', 1);
+        $this->assertDatabaseCount('answers', 1);
+    }
+
+    public function test_edit_form_loads_saved_survey_questions(): void
+    {
+        $admin = User::factory()->create(['role' => 'university_admin']);
+        $survey = Survey::create(['title' => 'Survey title', 'scope_level' => 'university', 'owner_user_id' => $admin->id]);
+        $section = $survey->sections()->create(['title' => 'Saved survey section']);
+        $question = $survey->questions()->create([
+            'survey_section_id' => $section->id,
+            'question_text' => 'Saved survey question',
+            'type' => 'scale',
+        ]);
+        $question->options()->create(['option_text' => 'Saved survey option', 'option_value' => 1]);
+
+        $this->actingAs($admin)->get(route('admin.surveys.edit', $survey))
+            ->assertOk()
+            ->assertSee('Saved survey section')
+            ->assertSee('Saved survey question')
+            ->assertSee('Saved survey option');
+    }
+
+    public function test_template_forms_use_the_question_builder_and_load_saved_options(): void
+    {
+        $admin = User::factory()->create(['role' => 'university_admin']);
+        $this->actingAs($admin)->get(route('admin.templates.create'))
+            ->assertOk()
+            ->assertSee('sections-wrapper');
+
+        $template = SurveyTemplate::create(['name' => 'Template title', 'scope_level' => 'university']);
+        $section = $template->sections()->create(['title' => 'Saved template section']);
+        $question = $section->questions()->create([
+            'survey_template_id' => $template->id,
+            'question_text' => 'Saved template question',
+            'type' => 'mcq',
+        ]);
+        $question->options()->create(['option_text' => 'Saved template option']);
+
+        $this->get(route('admin.templates.edit', $template))
+            ->assertOk()
+            ->assertSee('Saved template section')
+            ->assertSee('Saved template question')
+            ->assertSee('Saved template option');
+    }
+
+    private function addScaleQuestion(Survey $survey): QuestionOption
+    {
+        $question = $survey->questions()->create([
+            'question_text' => 'How was the course?',
+            'type' => 'scale',
+        ]);
+
+        return $question->options()->create(['option_text' => 'Good', 'option_value' => 4]);
+    }
+}

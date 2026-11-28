@@ -32,10 +32,7 @@ class ActiveSurveysExport implements FromCollection, WithHeadings
     |--------------------------------------------------------------------------
     | Each account exports only its own university-level surveys.
     */
-    if (
-        $this->user->isUniversityAdmin() ||
-        $this->user->isPresidencyAdmin()
-    ) {
+    if ($this->user->canManageUniversitySurveys()) {
         $query->where('scope_level', 'university')
             ->where('owner_user_id', $this->user->id);
     }

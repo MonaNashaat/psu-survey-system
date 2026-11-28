@@ -1,23 +1,22 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
     public function up(): void
     {
-        DB::statement("
-            ALTER TABLE survey_templates
-            MODIFY scope_level ENUM('university', 'faculty', 'department', 'course') NOT NULL
-        ");
+        Schema::table('survey_templates', function (Blueprint $table) {
+            $table->enum('scope_level', ['university', 'faculty', 'department', 'course'])->change();
+        });
     }
 
     public function down(): void
     {
-        DB::statement("
-            ALTER TABLE survey_templates
-            MODIFY scope_level ENUM('university', 'faculty', 'department') NOT NULL
-        ");
+        Schema::table('survey_templates', function (Blueprint $table) {
+            $table->enum('scope_level', ['university', 'faculty', 'department'])->change();
+        });
     }
 };

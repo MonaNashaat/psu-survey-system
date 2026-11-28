@@ -9,303 +9,286 @@
     @php
         $currentUser = auth()->user();
 
-        $semesterLabels = [
-            'first' => 'الفصل الدراسي الأول',
-            'second' => 'الفصل الدراسي الثاني',
-            'summer' => 'الفصل الصيفي',
-        ];
-
-        $scopeLabel = match($survey->scope_level) {
+        $offering = $survey->courseOffering;
+        $department = $offering?->course?->department ?? $survey->department;
+        $scope = match ($survey->scope_level) {
             'university' => 'جامعة بورسعيد',
             'faculty' => 'كلية',
             'department' => 'قسم',
             default => '—',
         };
+        [$status, $statusStyle] = match (true) {
+            (bool) $survey->archived_at => ['مؤرشف', 'btn-secondary'],
+            (bool) $survey->is_active => ['نشط', 'badge-success'],
+            default => ['غير نشط', 'badge-warning'],
+        };
 
-        $surveyOwnerName = $survey->scope_level === 'university'
-            ? ($survey->ownerUser?->name ?? 'جهة جامعية')
-            : null;
+        $academicDetails = array_filter([
+            'الكلية' => $department?->faculty?->name_ar ?? $survey->faculty?->name_ar,
+            'القسم' => $department?->name_ar ?? $survey->department_name,
+            'المقرر' => $offering?->course?->name_ar ?? $survey->course_title,
+            'العام الدراسي' => $offering?->academic_year ?? $survey->academic_year,
+            'الفصل الدراسي' => match ($offering?->semester ?? $survey->semester) {
+                'first' => 'الفصل الدراسي الأول',
+                'second' => 'الفصل الدراسي الثاني',
+                'summer' => 'الفصل الصيفي',
+                default => $survey->semester,
+            },
+            'الفرقة' => $offering?->level ?? $survey->level,
+            'القائم على التدريس' => $offering?->instructor_name,
+            'الهيئة المعاونة' => $offering?->assistant_name,
+        ], fn ($value) => filled($value));
 
-        $isCourseSurvey = !empty($survey->course_offering_id);
-        $semesterName = $semesterLabels[$survey->courseOffering?->semester] ?? ($survey->semester ?? '—');
+        $questionGroups = $survey->sections->map(fn ($section) => [
+            'title' => $section->title,
+            'questions' => $section->questions,
+        ]);
         $standaloneQuestions = $survey->questions->whereNull('survey_section_id');
-
-        $surveyFaculty = $survey->courseOffering?->course?->department?->faculty?->name_ar
-            ?? $survey->faculty?->name_ar
-            ?? '—';
-
-        $surveyDepartment = $survey->courseOffering?->course?->department?->name_ar
-            ?? $survey->department?->name_ar
-            ?? $survey->department_name
-            ?? '—';
-
-        $surveyCourse = $survey->courseOffering?->course?->name_ar
-            ?? $survey->course_title
-            ?? '—';
-
-        $surveyAcademicYear = $survey->courseOffering?->academic_year
-            ?? $survey->academic_year
-            ?? '—';
-
+        if ($standaloneQuestions->isNotEmpty()) {
+            $questionGroups->push(['title' => 'أسئلة مستقلة', 'questions' => $standaloneQuestions]);
+        }
+        $questionTypes = [
+            'scale' => 'مقياس تقييم',
+            'mcq' => 'اختيار واحد',
+            'checkbox' => 'اختيارات متعددة',
+            'short_text' => 'إجابة قصيرة',
+            'text' => 'إجابة طويلة',
+            'date' => 'تاريخ',
+        ];
         $responsesCount = $survey->responses_count ?? $survey->responses()->count();
 
-        $canEdit = false;
-
- 
-        if ($currentUser->isUniversityAdmin() || $currentUser->isPresidencyAdmin()) {
-            $canEdit = (
-                $survey->scope_level === 'university'
-                && $survey->owner_user_id !== null
-                && (int) $survey->owner_user_id === (int) $currentUser->id
-            );
-        } elseif ($currentUser->isFacultyAdmin()) {
-            $canEdit = (
-                (
-                    $survey->scope_level === 'faculty'
-                    && (int) $survey->faculty_id === (int) $currentUser->faculty_id
-                )
-                || (
-                    $survey->scope_level === 'department'
-                    && (int) $survey->faculty_id === (int) $currentUser->faculty_id
-                )
-            );
-        } elseif ($currentUser->isDepartmentAdmin()) {
-            $canEdit = (
-                $survey->scope_level === 'department'
-                && (int) $survey->department_id === (int) $currentUser->department_id
-            );
-        }
     @endphp
 
-    <div class="page-actions">
-        <a href="{{ route('admin.surveys.index') }}" class="btn btn-secondary">رجوع</a>
-
-        @if($canEdit)
-            <a href="{{ route('admin.surveys.edit', $survey->id) }}" class="btn btn-secondary">تعديل</a>
-        @endif
-
-        <a href="{{ route('surveys.show', $survey->id) }}" target="_blank" class="btn btn-secondary">فتح الرابط العام</a>
-        <a href="{{ route('admin.surveys.results', $survey->id) }}" class="btn btn-primary">عرض النتائج</a>
-        <a href="{{ route('admin.surveys.analysis.export', $survey) }}" class="btn btn-success">تحميل تحليل الاستبيان Excel </a>
-        @if($currentUser->isUniversityAdmin())
-            <a href="{{ route('admin.surveys.permissions', $survey->id) }}" class="btn btn-secondary">الصلاحيات</a>
-        @endif
-
-        @if($canEdit)
-            <form method="POST" action="{{ route('admin.surveys.destroy', $survey->id) }}"
-                  onsubmit="return confirm('هل أنت متأكدة من حذف هذا الاستبيان؟')"
-                  style="display:inline;">
-                @csrf
-                @method('DELETE')
-                <button class="btn btn-danger" type="submit">حذف</button>
-            </form>
-        @endif
-    </div>
-
-    <div class="grid-2">
-        <div class="card stats-card">
-            <div class="stats-title">عدد الردود الحالية</div>
-            <div class="stats-value">{{ $responsesCount }}</div>
-            <div class="stats-note">
-                @if($survey->expected_responses)
-                    {{ $responsesCount }} / {{ $survey->expected_responses }}
-                @else
-                    غير محدد
-                @endif
-            </div>
+    <div class="survey-detail">
+        <div class="detail-actions">
+            <a href="{{ route('admin.surveys.index') }}" class="btn btn-secondary">رجوع إلى الاستبيانات</a>
+            <a href="{{ route('admin.surveys.results', $survey) }}" class="btn btn-primary">عرض النتائج</a>
+            <a href="{{ route('surveys.show', $survey) }}" target="_blank" rel="noopener" class="btn btn-secondary">فتح الرابط العام</a>
+            <a href="{{ route('admin.surveys.analysis.export', $survey) }}" class="btn btn-secondary">تصدير التحليل Excel</a>
         </div>
 
-        <div class="card stats-card">
-            <div class="stats-title">مستوى الاستبيان</div>
-            <div class="stats-value">{{ $scopeLabel }}</div>
-            <div class="stats-note">{{ $isCourseSurvey ? 'استبيان مرتبط بمقرر' : 'استبيان عام' }}</div>
-        </div>
-    </div>
-
-    <div style="height: 16px;"></div>
-
-    <div class="grid-2">
-        <div class="card">
-            <div class="card-body">
-                <h2 class="section-title">بيانات الاستبيان</h2>
-
-                <div class="meta-grid">
-                    <div><strong>العنوان:</strong> {{ $survey->title }}</div>
-                    <div><strong>الوصف:</strong> {{ $survey->description ?: '—' }}</div>
-                    <div><strong>المستوى:</strong> {{ $scopeLabel }}</div>
-                    @if($survey->scope_level === 'university')
-                        <div>
-                            <strong>الجهة:</strong>
-                            {{ $surveyOwnerName }}
-                        </div>
-                    @endif
-                    <div><strong>نوع الربط:</strong> {{ $isCourseSurvey ? 'مقرر' : 'عام' }}</div>
-                    <div>
-                        <strong>الحالة:</strong>
-                        @if($survey->is_active)
-                            <span class="badge badge-success">نشط</span>
-                        @else
-                            <span class="badge badge-warning">غير نشط</span>
-                        @endif
-                    </div>
-                    <div><strong>تعدد الردود:</strong> {{ $survey->allow_multiple_submissions ? 'مسموح' : 'غير مسموح' }}</div>
-                    <div><strong>الحد الأقصى للردود:</strong> {{ $survey->expected_responses ?? 'غير محدد' }}</div>
-                    <div><strong>إغلاق تلقائي عند بلوغ الحد:</strong> {{ $survey->auto_close_on_limit ? 'نعم' : 'لا' }}</div>
-                    <div><strong>عدد المحاور:</strong> {{ $survey->sections->count() }}</div>
-                    <div><strong>عدد الأسئلة المستقلة:</strong> {{ $standaloneQuestions->count() }}</div>
-                    <div><strong>إجمالي الأسئلة:</strong> {{ $survey->questions->count() }}</div>
+        <section class="card card-body detail-overview" aria-label="ملخص الاستبيان">
+            <dl class="detail-metrics">
+                <div>
+                    <dt>حالة الاستبيان</dt>
+                    <dd><span class="badge {{ $statusStyle }}">{{ $status }}</span></dd>
                 </div>
-            </div>
-        </div>
-
-        <div class="card">
-            <div class="card-body">
-                <h2 class="section-title">الربط الأكاديمي</h2>
-
-                <div class="meta-grid">
-                    <div><strong>الكلية:</strong> {{ $surveyFaculty }}</div>
-                    <div><strong>القسم:</strong> {{ $surveyDepartment }}</div>
-                    <div><strong>المقرر:</strong> {{ $surveyCourse }}</div>
-                    <div><strong>العام الدراسي:</strong> {{ $surveyAcademicYear }}</div>
-                    <div><strong>الفصل الدراسي:</strong> {{ $semesterName }}</div>
-                    <div><strong>الفرقة:</strong> {{ $survey->courseOffering?->level ?? $survey->level ?? '—' }}</div>
-                    <div><strong>القائم على التدريس:</strong> {{ $survey->courseOffering?->instructor_name ?? '—' }}</div>
-                    <div><strong>الهيئة المعاونة:</strong> {{ $survey->courseOffering?->assistant_name ?? '—' }}</div>
+                <div>
+                    <dt>الردود المستلمة</dt>
+                    <dd><strong>{{ $responsesCount }}</strong>
+                        @if($survey->expected_responses)
+                            <small>من {{ $survey->expected_responses }} متوقع</small>
+                        @endif
+                    </dd>
                 </div>
-            </div>
-        </div>
+                <div>
+                    <dt>نطاق الاستبيان</dt>
+                    <dd>
+                        <strong>{{ $scope }}</strong>
+                        @if($survey->scope_level === 'university' && $survey->owner?->name)
+                            <small>{{ $survey->owner->name }}</small>
+                        @elseif($offering)
+                            <small>مرتبط بمقرر</small>
+                        @endif
+                    </dd>
+                </div>
+            </dl>
+            @if(filled($survey->description))
+                <p class="detail-description">{{ $survey->description }}</p>
+            @endif
+        </section>
+
+        @if($canManage)
+            @php
+                $canChange = !$survey->archived_at;
+            @endphp
+            @if($canChange || $currentUser->isUniversityAdmin())
+                <section class="card card-body">
+                    <h2>إدارة الاستبيان</h2>
+                    <div class="detail-actions">
+                        @if($canChange && !$responsesCount)
+                            <a href="{{ route('admin.surveys.edit', $survey) }}" class="btn btn-secondary">تعديل</a>
+                        @endif
+                        @if($currentUser->isUniversityAdmin())
+                            <a href="{{ route('admin.surveys.permissions', $survey) }}" class="btn btn-secondary">الصلاحيات</a>
+                        @endif
+                        @if($canChange)
+                            @if($survey->is_active)
+                                <form method="POST" action="{{ route('admin.surveys.close', $survey) }}"
+                                      onsubmit="return confirm('هل تريد إغلاق الاستبيان وإيقاف استقبال الردود؟')">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button class="btn btn-secondary" type="submit">إغلاق الاستبيان</button>
+                                </form>
+                            @endif
+
+                            @if($responsesCount)
+                                <form method="POST" action="{{ route('admin.surveys.archive', $survey) }}"
+                                      onsubmit="return confirm('هل تريد أرشفة الاستبيان؟ ستظل نتائجه متاحة للعرض والتصدير.')">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button class="btn btn-secondary" type="submit">أرشفة الاستبيان</button>
+                                </form>
+                            @else
+                                <form method="POST" action="{{ route('admin.surveys.destroy', $survey) }}"
+                                      onsubmit="return confirm('هل تريد حذف هذا الاستبيان؟')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button class="btn btn-danger" type="submit">حذف</button>
+                                </form>
+                            @endif
+                        @endif
+                    </div>
+                </section>
+            @endif
+        @endif
+
+        @if($academicDetails)
+            <section class="card card-body">
+                <h2>الربط الأكاديمي</h2>
+                <dl class="detail-fields">
+                    @foreach($academicDetails as $label => $value)
+                        <div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>
+                    @endforeach
+                </dl>
+            </section>
+        @endif
+
+        <details class="card card-body">
+            <summary>إعدادات الردود</summary>
+            <dl class="detail-fields">
+                <div><dt>أكثر من رد من نفس المتصفح</dt><dd>{{ $survey->allow_multiple_submissions ? 'مسموح' : 'غير مسموح' }}</dd></div>
+                <div><dt>الإغلاق التلقائي عند بلوغ العدد</dt><dd>{{ $survey->auto_close_on_limit ? 'مفعّل' : 'غير مفعّل' }}</dd></div>
+            </dl>
+        </details>
+
+        <section class="detail-questions">
+            <h2>المحاور والأسئلة <small>({{ $survey->questions->count() }} سؤال)</small></h2>
+
+            @forelse($questionGroups as $group)
+                <details class="card card-body" @if($loop->first) open @endif>
+                    <summary>{{ $group['title'] }} <small>({{ $group['questions']->count() }})</small></summary>
+                    <ol class="detail-question-list">
+                        @foreach($group['questions'] as $question)
+                            <li class="detail-question">
+                                <h3>{{ $question->question_text }}</h3>
+                                <div class="detail-question-meta">
+                                    <span>{{ $questionTypes[$question->type] ?? 'سؤال' }}</span>
+                                    <span>{{ $question->is_required ? 'إجباري' : 'اختياري' }}</span>
+                                </div>
+                                @if($question->options->isNotEmpty())
+                                    <ul>
+                                        @foreach($question->options as $option)
+                                            <li>{{ $option->option_text }}</li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ol>
+                </details>
+            @empty
+                <p class="card card-body">لا توجد أسئلة في هذا الاستبيان.</p>
+            @endforelse
+        </section>
     </div>
-
-    <div style="height: 16px;"></div>
-
-    @forelse($survey->sections as $section)
-        <div class="card section-card">
-            <div class="card-body">
-                <h2 class="section-title">{{ $section->title }}</h2>
-
-                @foreach($section->questions as $question)
-                    <div class="question-card">
-                        <div class="question-title">
-                            {{ $question->display_order }}. {{ $question->question_text }}
-                        </div>
-
-                        <div class="question-meta">
-                            <span>
-                                <strong>النوع:</strong>
-                                @if($question->type === 'scale')
-                                    تقييم 1-5
-                                @elseif($question->type === 'mcq')
-                                    اختيار من متعدد
-                                @else
-                                    نص مفتوح
-                                @endif
-                            </span>
-                            <span><strong>الحالة:</strong> {{ $question->is_required ? 'إجباري' : 'اختياري' }}</span>
-                        </div>
-
-                        @if($question->options->count())
-                            <ul class="options-list">
-                                @foreach($question->options as $option)
-                                    <li>{{ $option->option_text }}</li>
-                                @endforeach
-                            </ul>
-                        @endif
-                    </div>
-                @endforeach
-            </div>
-        </div>
-    @empty
-        <div class="card">
-            <div class="card-body">
-                <div class="empty-state">لا توجد محاور مضافة لهذا الاستبيان.</div>
-            </div>
-        </div>
-    @endforelse
-
-    @if($standaloneQuestions->count())
-        <div class="card section-card">
-            <div class="card-body">
-                <h2 class="section-title">أسئلة مستقلة</h2>
-
-                @foreach($standaloneQuestions as $question)
-                    <div class="question-card">
-                        <div class="question-title">{{ $question->question_text }}</div>
-
-                        <div class="question-meta">
-                            <span>
-                                <strong>النوع:</strong>
-                                @if($question->type === 'scale')
-                                    تقييم 1-5
-                                @elseif($question->type === 'mcq')
-                                    اختيار من متعدد
-                                @else
-                                    نص مفتوح
-                                @endif
-                            </span>
-                            <span><strong>الحالة:</strong> {{ $question->is_required ? 'إجباري' : 'اختياري' }}</span>
-                        </div>
-
-                        @if($question->options->count())
-                            <ul class="options-list">
-                                @foreach($question->options as $option)
-                                    <li>{{ $option->option_text }}</li>
-                                @endforeach
-                            </ul>
-                        @endif
-                    </div>
-                @endforeach
-            </div>
-        </div>
-    @endif
 @endsection
 
 @push('styles')
 <style>
-    .meta-grid {
+    .survey-detail,
+    .detail-questions {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 12px 24px;
-        line-height: 1.9;
+        gap: 14px;
     }
 
-    .section-card {
-        margin-bottom: 16px;
+    .survey-detail h2,
+    .survey-detail h3 {
+        margin: 0 0 8px;
     }
 
-    .question-card {
-        border: 1px solid #e4e8f0;
-        border-radius: 14px;
-        padding: 14px;
-        margin-bottom: 12px;
-        background: #fafbff;
+    .survey-detail summary {
+        cursor: pointer;
+        font-weight: var(--weight-semibold);
     }
 
-    .question-title {
-        font-weight: 800;
-        margin-bottom: 8px;
-        color: #28335f;
-        line-height: 1.8;
-    }
-
-    .question-meta {
-        color: #6b7280;
-        font-size: 14px;
-        margin-bottom: 8px;
+    .detail-actions {
         display: flex;
         flex-wrap: wrap;
-        gap: 18px;
+        align-items: center;
+        gap: 8px;
     }
 
-    .options-list {
+    .detail-actions .btn {
+        width: auto;
+        white-space: normal;
+    }
+
+    .detail-overview {
+        border-block-start: 4px solid var(--primary);
+    }
+
+    .detail-metrics,
+    .detail-fields {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+        gap: 14px;
         margin: 0;
-        padding-right: 18px;
-        line-height: 1.9;
     }
 
-    @media (max-width: 768px) {
-        .meta-grid {
-            grid-template-columns: 1fr;
-        }
+    details > .detail-fields {
+        margin-block-start: 12px;
+    }
+
+    .detail-metrics dt,
+    .detail-fields dt,
+    .detail-question-meta,
+    .survey-detail small {
+        color: var(--text-muted);
+        font-size: var(--text-small);
+    }
+
+    .detail-metrics dd,
+    .detail-fields dd {
+        margin: 4px 0 0;
+    }
+
+    .detail-metrics strong {
+        font-size: var(--text-section);
+    }
+
+    .detail-description {
+        border-block-start: 1px solid var(--border);
+        margin: 14px 0 0;
+        padding-block-start: 14px;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+    }
+
+    .detail-question-list {
+        display: grid;
+        gap: 10px;
+        margin: 12px 0 0;
+        padding-inline-start: 1.75rem;
+    }
+
+    .detail-question {
+        padding: 12px 14px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--background);
+        overflow-wrap: anywhere;
+    }
+
+    .detail-question-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+    }
+
+    .detail-question ul {
+        margin: 8px 0 0;
+        padding-inline-start: 1.25rem;
     }
 </style>
 @endpush

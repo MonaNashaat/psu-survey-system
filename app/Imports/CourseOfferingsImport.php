@@ -5,6 +5,7 @@ namespace App\Imports;
 use App\Models\Course;
 use App\Models\CourseOffering;
 use App\Models\User;
+use App\Rules\AcademicYear;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
@@ -36,6 +37,11 @@ class CourseOfferingsImport implements ToCollection, WithHeadingRow
                 throw new \Exception('هناك بيانات ناقصة في الصف رقم ' . ($index + 2));
             }
 
+            $academicYear = AcademicYear::normalize($academicYear);
+            if ($academicYear === null) {
+                throw new \InvalidArgumentException('العام الدراسي في الصف رقم ' . ($index + 2) . ' غير صالح. ' . AcademicYear::MESSAGE);
+            }
+
             if (!in_array($semester, ['first', 'second', 'summer'], true)) {
                 throw new \Exception('قيمة semester غير صحيحة في الصف رقم ' . ($index + 2) . '. القيم المسموحة: first, second, summer');
             }
@@ -62,18 +68,22 @@ class CourseOfferingsImport implements ToCollection, WithHeadingRow
                 );
             }
 
-            CourseOffering::updateOrCreate(
-                [
-                    'course_id' => $course->id,
-                    'academic_year' => $academicYear,
-                    'semester' => $semester,
-                    'level' => $level,
-                ],
-                [
-                    'instructor_name' => $instructorName !== '' ? $instructorName : null,
-                    'assistant_name' => $assistantName !== '' ? $assistantName : null,
-                ]
-            );
+            $offering = CourseOffering::query()
+                ->where('course_id', $course->id)
+                ->where('semester', $semester)
+                ->where('level', $level)
+                ->forAcademicYear($academicYear)
+                ->orderBy('id')
+                ->first() ?? new CourseOffering;
+
+            $offering->fill([
+                'course_id' => $course->id,
+                'academic_year' => $academicYear,
+                'semester' => $semester,
+                'level' => $level,
+                'instructor_name' => $instructorName !== '' ? $instructorName : null,
+                'assistant_name' => $assistantName !== '' ? $assistantName : null,
+            ])->save();
         }
     }
 }

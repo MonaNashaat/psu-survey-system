@@ -47,6 +47,7 @@
                                 المكتب الفني لرئيس الجامعة
                         
                             </option>
+                            <option value="university_unit" {{ old('role') === 'university_unit' ? 'selected' : '' }}>وحدة جامعية</option>
                             <option value="university_admin" {{ old('role') == 'university_admin' ? 'selected' : '' }}>أدمن جامعة</option>
                             <option value="faculty_admin" {{ old('role') == 'faculty_admin' ? 'selected' : '' }}>أدمن كلية</option>
                             <option value="department_admin" {{ old('role') == 'department_admin' ? 'selected' : '' }}>أدمن قسم</option>

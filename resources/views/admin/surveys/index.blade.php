@@ -10,35 +10,25 @@
         $currentUser = auth()->user();
     @endphp
 
-        @if(
-
-        $currentUser->isUniversityAdmin()
-
-        || $currentUser->isPresidencyAdmin()
-
-        || $currentUser->isFacultyAdmin()
-
-        || $currentUser->isDepartmentAdmin()
-
-        )
-        <div class="page-actions">
+    @if($currentUser->canManageUniversitySurveys() || $currentUser->isFacultyAdmin() || $currentUser->isDepartmentAdmin())
+        <div class="page-actions survey-toolbar">
             <a href="{{ route('admin.surveys.create') }}" class="btn btn-primary">إنشاء استبيان جديد</a>
+            <a href="{{ route('admin.surveys.export.active') }}" class="btn btn-secondary">تصدير الاستبيانات النشطة</a>
+
+            @if($currentUser->isDepartmentAdmin())
+                <a href="{{ route('admin.surveys.bulk.create') }}" class="btn btn-secondary">إنشاء استبيانات بشكل مجمع</a>
+            @endif
+
+            @if($activeManageableCount > 0)
+                <form method="POST" action="{{ route('admin.surveys.close-active') }}"
+                      onsubmit="return confirm('سيتم إغلاق كل الاستبيانات النشطة التي يمكنك إدارتها. ستظل الردود والنتائج محفوظة. هل تريد المتابعة؟')">
+                    @csrf
+                    @method('PATCH')
+                    <button type="submit" class="btn btn-danger">إغلاق الاستبيانات النشطة ({{ $activeManageableCount }})</button>
+                </form>
+            @endif
         </div>
     @endif
-    @if(auth()->user()->isUniversityAdmin() || auth()->user()->isFacultyAdmin() || auth()->user()->isDepartmentAdmin())
-    <div class="page-actions">
-        <a href="{{ route('admin.surveys.export.active') }}" class="btn btn-primary">
-            تصدير الاستبيانات المفعلة
-        </a>
-    </div>
-    @endif
-    
-    @if(auth()->user()->isDepartmentAdmin())
-        <div class="page-actions">
-            <a href="{{ route('admin.surveys.bulk.create') }}" class="btn btn-primary">إنشاء استبيانات جماعيًا</a>
-        </div>
-    @endif
-    
 
     <div class="table-wrap">
         <table>
@@ -80,31 +70,9 @@
 
                         $responsesCount = $survey->responses_count ?? $survey->responses()->count();
 
-                        $canEdit = false;
-
-                        if ($currentUser->isUniversityAdmin() || $currentUser->isPresidencyAdmin()) {
-                            $canEdit = (
-                                $survey->scope_level === 'university'
-                                && $survey->owner_user_id !== null
-                                && (int) $survey->owner_user_id === (int) $currentUser->id
-                            );
-                        } elseif ($currentUser->isFacultyAdmin()) {
-                            $canEdit = (
-                                (
-                                    $survey->scope_level === 'faculty'
-                                    && (int) $survey->faculty_id === (int) $currentUser->faculty_id
-                                )
-                                || (
-                                    $survey->scope_level === 'department'
-                                    && (int) $survey->faculty_id === (int) $currentUser->faculty_id
-                                )
-                            );
-                        } elseif ($currentUser->isDepartmentAdmin()) {
-                            $canEdit = (
-                                $survey->scope_level === 'department'
-                                && (int) $survey->department_id === (int) $currentUser->department_id
-                            );
-                        }
+                        $canEdit = in_array($survey->id, $manageableSurveyIds, true)
+                            && !$survey->archived_at
+                            && !$responsesCount;
                     @endphp
 
                     <tr>
@@ -113,7 +81,7 @@
                         <td>
                             @if($survey->scope_level === 'university')
                                 <span class="badge badge-success">
-                                    {{ $survey->ownerUser?->name ?? 'استبيان جامعي' }}
+                                    {{ $survey->owner?->name ?? 'استبيان جامعي' }}
                                 </span>
                             @elseif($survey->scope_level === 'faculty')
                                 <span class="badge badge-warning">كلية</span>
@@ -136,7 +104,9 @@
                         <td>{{ $surveyAcademicYear }}</td>
 
                         <td>
-                            @if($survey->is_active)
+                            @if($survey->archived_at)
+                                <span class="badge badge-secondary">مؤرشف</span>
+                            @elseif($survey->is_active)
                                 <span class="badge badge-success">نشط</span>
                             @else
                                 <span class="badge badge-warning">غير نشط</span>
@@ -162,9 +132,7 @@
                             <div class="page-actions" style="margin:0;">
                                 @if(
 
-                                    $currentUser->isUniversityAdmin()
-
-                                    || $currentUser->isPresidencyAdmin()
+                                    $currentUser->canManageUniversitySurveys()
 
                                     || $currentUser->isFacultyAdmin()
 

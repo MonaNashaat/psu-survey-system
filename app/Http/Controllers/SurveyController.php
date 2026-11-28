@@ -6,188 +6,96 @@ use App\Models\Answer;
 use App\Models\Survey;
 use App\Models\SurveyResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+
 class SurveyController extends Controller
 {
     public function show(Request $request, $id)
     {
         $survey = Survey::with([
+            'owner:id,name',
             'faculty',
             'department',
             'courseOffering.course.department.faculty',
             'sections.questions.options',
             'questions.options',
         ])->findOrFail($id);
+        $creatorName = $survey->owner?->name;
 
         if (!$survey->isAvailableForSubmission()) {
-            return view('surveys.closed', compact('survey'));
+            return view('surveys.closed', compact('survey', 'creatorName'));
         }
 
         $cookieName = 'survey_' . $survey->id . '_submitted';
         $alreadySubmittedByCookie = $request->cookie($cookieName) ? true : false;
 
-        return view('surveys.show', compact('survey', 'alreadySubmittedByCookie'));
+        return view('surveys.show', compact('survey', 'alreadySubmittedByCookie', 'creatorName'));
     }
 
     public function submit(Request $request, $id)
     {
-        $survey = Survey::with([
-            'faculty',
-            'department',
-            'courseOffering.course.department.faculty',
-            'sections.questions.options',
-            'questions.options',
-        ])->findOrFail($id);
+        return DB::transaction(function () use ($request, $id) {
+            $survey = Survey::lockForMutation($id);
 
-        if (!$survey->isAvailableForSubmission()) {
-            return redirect()
-                ->route('surveys.show', $survey->id)
-                ->with('survey_closed', 'تم إغلاق هذا الاستبيان، ولم يعد متاحًا لاستقبال ردود جديدة.');
-        }
-
-        $rules = [];
-
-        foreach ($survey->sections as $section) {
-            foreach ($section->questions as $question) {
-                $key = 'answers.' . $question->id;
-                if (in_array($question->type, ['text', 'short_text'], true)) {
-
-                    $rules[$key] = $question->is_required
-                        ? 'required|string'
-                        : 'nullable|string';
-                } elseif ($question->type === 'date') {
-
-                    $rules[$key] = $question->is_required
-                        ? 'required|date'
-                        : 'nullable|date';
-                } elseif ($question->type === 'checkbox') {
-
-                    $rules[$key] = $question->is_required
-                        ? 'required|array|min:1'
-                        : 'nullable|array';
-
-                        $rules[$key . '.*'] = [
-                            'integer',
-                            'distinct',
-                            Rule::exists('question_options', 'id')
-                                ->where('question_id', $question->id),
-                        ];
-                } else {
-
-                    $rules[$key] = $question->is_required
-                        ? 'required'
-                        : 'nullable';
-                }
+            if (!$survey->isAvailableForSubmission()) {
+                return redirect()
+                    ->route('surveys.show', $survey->id)
+                    ->with('survey_closed', 'تم إغلاق هذا الاستبيان، ولم يعد متاحًا لاستقبال ردود جديدة.');
             }
-        }
 
-        foreach ($survey->questions->whereNull('survey_section_id') as $question) {
-            $key = 'answers.' . $question->id;
-            if (in_array($question->type, ['text', 'short_text'], true)) {
-
-                $rules[$key] = $question->is_required
-                    ? 'required|string'
-                    : 'nullable|string';
-            
-            } elseif ($question->type === 'date') {
-            
-                $rules[$key] = $question->is_required
-                    ? 'required|date'
-                    : 'nullable|date';
-            
-            } elseif ($question->type === 'checkbox') {
-            
-                $rules[$key] = $question->is_required
-                    ? 'required|array|min:1'
-                    : 'nullable|array';
-            
-                    $rules[$key . '.*'] = [
-                        'integer',
-                        'distinct',
-                        Rule::exists('question_options', 'id')
-                            ->where('question_id', $question->id),
-                    ];
-            
-            } else {
-            
-                $rules[$key] = $question->is_required
-                    ? 'required'
-                    : 'nullable';
-            }
-        }
-
-        $validated = $request->validate($rules);
-
-        $deviceHash = $this->generateDeviceHash($request, $survey->id);
-
-        if (!$survey->allow_multiple_submissions) {
             $cookieName = 'survey_' . $survey->id . '_submitted';
 
-            $alreadySubmitted = SurveyResponse::where('survey_id', $survey->id)
-                ->where(function ($query) use ($request, $deviceHash) {
-                    $query->where('device_hash', $deviceHash);
-
-                    if ($request->ip()) {
-                        $query->orWhere('ip_address', $request->ip());
-                    }
-                })
-                ->exists();
-
-            if ($alreadySubmitted || $request->cookie($cookieName)) {
+            if (!$survey->allow_multiple_submissions && $request->cookie($cookieName)) {
                 return back()
                     ->withInput()
-                    ->with('duplicate_error', 'تم إرسال هذا الاستبيان من هذا الجهاز من قبل.');
+                    ->with('duplicate_error', 'تم إرسال هذا الاستبيان من هذا المتصفح من قبل.');
             }
-        }
 
-        // تحقق إضافي لحظة الحفظ لمنع السباق بين أكثر من إرسال
-        if (
-            $survey->auto_close_on_limit &&
-            !empty($survey->expected_responses) &&
-            $survey->responses()->count() >= $survey->expected_responses
-        ) {
-            $survey->update(['is_active' => false]);
+            $questions = $survey->questions()->with('options')->get();
+            $rules = [];
 
-            return redirect()
-                ->route('surveys.show', $survey->id)
-                ->with('survey_closed', 'تم إغلاق الاستبيان بعد الوصول إلى العدد المطلوب من الردود.');
-        }
+            foreach ($questions as $question) {
+                $key = 'answers.' . $question->id;
+                $presence = $question->is_required ? 'required' : 'nullable';
+                $optionIds = $question->options->modelKeys();
 
-        $response = SurveyResponse::create([
-            'survey_id' => $survey->id,
-            'response_token' => Str::uuid(),
-            'ip_address' => $request->ip(),
-            'device_hash' => $deviceHash,
-            'user_agent' => $request->userAgent(),
-            'submitted_at' => now(),
-        ]);
+                $rules[$key] = match ($question->type) {
+                    'text', 'short_text' => [$presence, 'string'],
+                    'date' => [$presence, 'date'],
+                    'checkbox' => $question->is_required
+                        ? ['required', 'array', 'min:1']
+                        : ['nullable', 'array'],
+                    default => [$presence, 'integer', Rule::in($optionIds)],
+                };
 
-        foreach ($survey->sections as $section) {
-            foreach ($section->questions as $question) {
+                if ($question->type === 'checkbox') {
+                    $rules[$key . '.*'] = ['required', 'integer', 'distinct', Rule::in($optionIds)];
+                }
+            }
+
+            $validated = $request->validate($rules);
+
+            $response = SurveyResponse::create([
+                'survey_id' => $survey->id,
+                'response_token' => Str::uuid(),
+                'submitted_at' => now(),
+            ]);
+
+            foreach ($questions as $question) {
                 $this->storeAnswer($question, $validated, $response->id);
             }
-        }
 
-        foreach ($survey->questions->whereNull('survey_section_id') as $question) {
-            $this->storeAnswer($question, $validated, $response->id);
-        }
+            if ($survey->auto_close_on_limit && $survey->hasReachedResponseLimit()) {
+                $survey->update(['is_active' => false]);
+            }
 
-        // بعد الحفظ: لو وصل للعدد المطلوب، نقفل الاستبيان تلقائيًا
-        if (
-            $survey->auto_close_on_limit &&
-            !empty($survey->expected_responses) &&
-            $survey->responses()->count() >= $survey->expected_responses
-        ) {
-            $survey->update(['is_active' => false]);
-        }
-
-        $cookieName = 'survey_' . $survey->id . '_submitted';
-
-        return redirect()
-            ->route('surveys.thankyou')
-            ->with('survey_title', $survey->title)
-            ->cookie($cookieName, '1', 60 * 24 * 365);
+            return redirect()
+                ->route('surveys.thankyou')
+                ->with('survey_title', $survey->title)
+                ->cookie($cookieName, '1', 60 * 24 * 365);
+        }, 3);
     }
 
     public function thankyou()
@@ -212,44 +120,17 @@ class SurveyController extends Controller
 
             return;
         }
-        if ($question->type === 'checkbox') {
+        $optionIds = $question->type === 'checkbox' ? $value : [$value];
 
-            foreach ($value as $optionId) {
-        
-                $selectedOption = $question->options
-                    ->firstWhere('id', (int) $optionId);
-        
-                if (!$selectedOption) {
-                    continue;
-                }
-        
-                Answer::create([
-                    'survey_response_id' => $responseId,
-                    'question_id' => $question->id,
-                    'question_option_id' => $selectedOption->id,
-                    'answer_value' => $selectedOption->option_value,
-                ]);
-            }
-        
-            return;
+        foreach ($optionIds as $optionId) {
+            $selectedOption = $question->options->findOrFail((int) $optionId);
+
+            Answer::create([
+                'survey_response_id' => $responseId,
+                'question_id' => $question->id,
+                'question_option_id' => $selectedOption->id,
+                'answer_value' => $selectedOption->option_value,
+            ]);
         }
-        $selectedOption = $question->options->firstWhere('id', (int) $value);
-
-        Answer::create([
-            'survey_response_id' => $responseId,
-            'question_id' => $question->id,
-            'question_option_id' => $selectedOption?->id,
-            'answer_value' => $selectedOption?->option_value,
-        ]);
-    }
-
-    private function generateDeviceHash(Request $request, int $surveyId): string
-    {
-        return hash('sha256', implode('|', [
-            $surveyId,
-            $request->ip(),
-            $request->userAgent(),
-            $request->header('Accept-Language'),
-        ]));
     }
 }

@@ -7,6 +7,7 @@ use App\Models\Course;
 use App\Models\CourseOffering;
 use App\Models\Department;
 use App\Models\Faculty;
+use App\Rules\AcademicYear;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Imports\CoursesImport;
@@ -424,7 +425,7 @@ class AcademicStructureController extends Controller
 
         $request->validate([
             'course_id' => 'required|exists:courses,id',
-            'academic_year' => 'required|string|max:255',
+            'academic_year' => ['bail', 'required', new AcademicYear],
             'semester' => 'required|in:first,second,summer',
             'level' => 'required|string|max:255',
             'instructor_name' => 'nullable|string|max:255',
@@ -462,7 +463,7 @@ class AcademicStructureController extends Controller
 
         $request->validate([
             'course_id' => 'required|exists:courses,id',
-            'academic_year' => 'required|string|max:255',
+            'academic_year' => ['bail', 'required', new AcademicYear],
             'semester' => 'required|in:first,second,summer',
             'level' => 'required|string|max:255',
             'instructor_name' => 'nullable|string|max:255',

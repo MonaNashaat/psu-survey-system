@@ -394,7 +394,7 @@
 
 @if(!empty($alreadySubmittedByCookie) && !$survey->allow_multiple_submissions)
     <div class="alert alert-warning">
-        يبدو أنه تم إرسال هذا الاستبيان من هذا الجهاز من قبل.
+        يبدو أنه تم إرسال هذا الاستبيان من هذا المتصفح من قبل.
     </div>
 @endif
 

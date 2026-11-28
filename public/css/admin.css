@@ -15,6 +15,15 @@
     --shadow: 0 12px 34px rgba(31, 42, 68, 0.08);
     --sidebar-width: 290px;
     --radius: 20px;
+    --font-admin: 'Alexandria', Tahoma, sans-serif;
+    --text-small: 0.8125rem;
+    --text-body: 0.9375rem;
+    --text-section: 1.125rem;
+    --text-page: clamp(1.25rem, 1rem + 0.6vw, 1.5rem);
+    --text-stat: clamp(1.5rem, 1.25rem + 0.6vw, 1.875rem);
+    --weight-medium: 500;
+    --weight-semibold: 600;
+    --weight-bold: 700;
 }
 
 * {
@@ -24,13 +33,15 @@
 html, body {
     margin: 0;
     padding: 0;
-    font-family: 'Alexandria', sans-serif;
+    font-family: var(--font-admin);
     background: var(--background);
     color: var(--text-main);
 }
 
 body {
     min-height: 100vh;
+    font-size: var(--text-body);
+    line-height: 1.65;
 }
 
 a {
@@ -42,7 +53,26 @@ button,
 input,
 select,
 textarea {
-    font-family: 'Alexandria', sans-serif;
+    font: inherit;
+}
+
+.admin-content h2 {
+    font-size: var(--text-section);
+    font-weight: var(--weight-bold);
+    line-height: 1.45;
+}
+
+.admin-content h3,
+.admin-content h4,
+.admin-content h5,
+.admin-content h6 {
+    font-size: var(--text-body);
+    font-weight: var(--weight-bold);
+    line-height: 1.5;
+}
+
+.admin-content small {
+    font-size: var(--text-small);
 }
 
 .admin-app {
@@ -97,15 +127,15 @@ textarea {
 
 .sidebar-brand-text h2 {
     margin: 0 0 6px;
-    font-size: 20px;
-    font-weight: 800;
+    font-size: var(--text-section);
+    font-weight: var(--weight-bold);
     line-height: 1.4;
 }
 
 .sidebar-brand-text p {
     margin: 0;
     color: rgba(255,255,255,0.72);
-    font-size: 13px;
+    font-size: var(--text-small);
 }
 
 .sidebar-section {
@@ -113,7 +143,7 @@ textarea {
 }
 
 .sidebar-section-title {
-    font-size: 12px;
+    font-size: var(--text-small);
     color: rgba(255,255,255,0.65);
     margin: 0 10px 10px;
 }
@@ -136,7 +166,7 @@ textarea {
 
 .sidebar-link.active {
     background: rgba(255,255,255,0.16);
-    font-weight: 700;
+    font-weight: var(--weight-semibold);
 }
 
 .sidebar-link-button {
@@ -159,12 +189,12 @@ textarea {
 }
 
 .sidebar-user-name {
-    font-weight: 700;
+    font-weight: var(--weight-semibold);
     margin-bottom: 4px;
 }
 
 .sidebar-user-email {
-    font-size: 12px;
+    font-size: var(--text-small);
     color: rgba(255,255,255,0.72);
     word-break: break-word;
 }
@@ -201,14 +231,14 @@ textarea {
 
 .topbar-title-wrap h1 {
     margin: 0 0 4px;
-    font-size: 24px;
-    font-weight: 800;
+    font-size: var(--text-page);
+    font-weight: var(--weight-bold);
 }
 
 .topbar-title-wrap p {
     margin: 0;
     color: var(--text-muted);
-    font-size: 14px;
+    font-size: var(--text-body);
 }
 
 .topbar-user-badge {
@@ -216,8 +246,8 @@ textarea {
     color: var(--primary);
     padding: 10px 14px;
     border-radius: 999px;
-    font-size: 13px;
-    font-weight: 700;
+    font-size: var(--text-small);
+    font-weight: var(--weight-semibold);
 }
 
 .sidebar-toggle {
@@ -228,7 +258,7 @@ textarea {
     border-radius: 12px;
     background: var(--primary);
     color: #fff;
-    font-size: 20px;
+    font-size: var(--text-section);
     cursor: pointer;
 }
 
@@ -278,14 +308,14 @@ textarea {
 }
 
 .stats-title {
-    font-size: 14px;
+    font-size: var(--text-body);
     color: var(--text-muted);
     margin-bottom: 8px;
 }
 
 .stats-value {
-    font-size: 30px;
-    font-weight: 800;
+    font-size: var(--text-stat);
+    font-weight: var(--weight-bold);
     color: var(--primary);
 }
 
@@ -305,7 +335,9 @@ textarea {
     border-radius: 12px;
     padding: 10px 16px;
     cursor: pointer;
-    font-weight: 700;
+    font-size: var(--text-small);
+    font-weight: var(--weight-semibold);
+    line-height: 1.5;
     transition: .2s ease;
     text-decoration: none;
     white-space: nowrap;
@@ -350,8 +382,8 @@ textarea {
 .form-label {
     display: block;
     margin-bottom: 8px;
-    font-weight: 700;
-    font-size: 14px;
+    font-weight: var(--weight-semibold);
+    font-size: var(--text-body);
 }
 
 .form-control,
@@ -366,7 +398,7 @@ textarea {
     border-radius: 14px;
     background: #fff;
     color: var(--text-main);
-    font-size: 15px;
+    font-size: var(--text-body);
     transition: .2s ease;
 }
 
@@ -416,8 +448,8 @@ th, td {
 
 th {
     background: #f8fafc;
-    font-size: 14px;
-    font-weight: 800;
+    font-size: var(--text-body);
+    font-weight: var(--weight-bold);
 }
 
 tr:hover td {
@@ -429,8 +461,8 @@ tr:hover td {
     align-items: center;
     padding: 6px 12px;
     border-radius: 999px;
-    font-size: 12px;
-    font-weight: 700;
+    font-size: var(--text-small);
+    font-weight: var(--weight-semibold);
 }
 
 .badge-success {
@@ -452,7 +484,7 @@ tr:hover td {
     padding: 14px 16px;
     border-radius: 14px;
     margin-bottom: 16px;
-    font-weight: 600;
+    font-weight: var(--weight-medium);
 }
 
 .alert-success {
@@ -514,16 +546,9 @@ tr:hover td {
         padding: 16px;
     }
 
-    .topbar-title-wrap h1 {
-        font-size: 20px;
-    }
 }
 
 @media (max-width: 600px) {
-    .stats-value {
-        font-size: 24px;
-    }
-
     .btn {
         width: 100%;
     }
@@ -531,4 +556,52 @@ tr:hover td {
     .page-actions {
         flex-direction: column;
     }
+
+    .survey-toolbar {
+        flex-direction: row;
+    }
+
+    .survey-toolbar .btn {
+        width: auto;
+        white-space: normal;
+    }
+}
+.academic-options {
+    display: grid;
+    gap: 10px;
+}
+
+.academic-panel summary {
+    cursor: pointer;
+    font-weight: var(--weight-semibold);
+}
+
+.academic-panel[open] summary {
+    margin-block-end: 16px;
+}
+
+.academic-actions {
+    display: flex;
+    flex-flow: row wrap;
+    gap: 8px;
+}
+
+.academic-actions .btn {
+    width: auto;
+    white-space: normal;
+}
+
+.academic-list-title {
+    margin-block: 20px 10px;
+}
+
+.academic-list-title small,
+.academic-secondary {
+    color: var(--text-muted);
+    font-weight: normal;
+}
+
+.academic-secondary {
+    display: block;
+    margin-block-start: 4px;
 }

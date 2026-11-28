@@ -80,6 +80,16 @@ class User extends Authenticatable
         return $this->role === 'presidency_admin';
     }
 
+    public function isUniversityUnit(): bool
+    {
+        return $this->role === 'university_unit';
+    }
+
+    public function canManageUniversitySurveys(): bool
+    {
+        return $this->isUniversityAdmin() || $this->isPresidencyAdmin() || $this->isUniversityUnit();
+    }
+
     public function isFacultyAdmin(): bool
     {
         return $this->role === 'faculty_admin';
@@ -103,6 +113,7 @@ class User extends Authenticatable
         return in_array($this->role, [
             'university_admin',
             'presidency_admin',
+            'university_unit',
             'faculty_admin',
             'department_admin',
         ], true);
@@ -119,6 +130,7 @@ class User extends Authenticatable
     {
         return match ($this->role) {
             'university_admin' => 'أدمن جامعة',
+            'university_unit' => 'وحدة جامعية',
             'presidency_admin' => 'المكتب الفني لرئيس الجامعة',
             'faculty_admin' => 'أدمن كلية',
             'department_admin' => 'أدمن قسم',
@@ -130,7 +142,7 @@ class User extends Authenticatable
     {
         // University and presidency admins can view results
         // only for university surveys they own.
-        if ($this->isUniversityAdmin() || $this->isPresidencyAdmin()) {
+        if ($this->canManageUniversitySurveys()) {
             return $survey->scope_level === 'university'
                 && $survey->owner_user_id !== null
                 && (int) $survey->owner_user_id === (int) $this->id;

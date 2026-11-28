@@ -8,22 +8,22 @@
 @endphp
 
 @section('content')
-    <div class="page-actions">
+    <div class="page-actions academic-actions">
         <a href="{{ route('admin.dashboard') }}" class="btn btn-secondary">لوحة المؤشرات</a>
         <a href="{{ route('admin.academic.departments.index') }}" class="btn btn-secondary">الأقسام</a>
         <a href="{{ route('admin.academic.courses.index') }}" class="btn btn-secondary">المقررات</a>
-        <a href="{{ route('admin.academic.offerings.index') }}" class="btn btn-secondary">المواد المسجلة</a>
+        <a href="{{ route('admin.academic.offerings.index') }}" class="btn btn-secondary">المقررات المسجلة</a>
     </div>
 
-    <div class="grid-2">
-        @if($isUniversityAdmin)
-            <div class="card">
-                <div class="card-body">
-                    <h2 class="section-title">إضافة كلية جديدة</h2>
+    @if($isUniversityAdmin)
+        <div class="academic-options">
+            <details class="card card-body academic-panel" @if(old('academic_form') === 'add') open @endif>
+                <summary>إضافة كلية</summary>
+                <form method="POST" action="{{ route('admin.academic.faculties.store') }}">
+                    @csrf
+                    <input type="hidden" name="academic_form" value="add">
 
-                    <form method="POST" action="{{ route('admin.academic.faculties.store') }}">
-                        @csrf
-
+                    <div class="grid-2">
                         <div class="form-group">
                             <label class="form-label">اسم الكلية بالعربية</label>
                             <input type="text" name="name_ar" value="{{ old('name_ar') }}" required>
@@ -33,52 +33,20 @@
                             <label class="form-label">اسم الكلية بالإنجليزية</label>
                             <input type="text" name="name_en" value="{{ old('name_en') }}">
                         </div>
-
-                        <button type="submit" class="btn btn-primary">إضافة الكلية</button>
-                    </form>
-                </div>
-            </div>
-        @else
-            <div class="card">
-                <div class="card-body">
-                    <h2 class="section-title">صلاحيات إدارة الكليات</h2>
-                    <div class="empty-state" style="margin: 0;">
-                        إدارة الكليات الكاملة متاحة لأدمن الجامعة فقط.
-                    </div>
-                </div>
-            </div>
-        @endif
-
-        <div class="card">
-            <div class="card-body">
-                <h2 class="section-title">ملخص سريع</h2>
-
-                <div class="grid-2">
-                    <div class="card stats-card">
-                        <div class="stats-title">عدد الكليات</div>
-                        <div class="stats-value">{{ $faculties->count() }}</div>
                     </div>
 
-                    <div class="card stats-card">
-                        <div class="stats-title">آخر إضافة</div>
-                        <div class="stats-value" style="font-size:18px;">
-                            {{ $faculties->first()?->name_ar ?? '—' }}
-                        </div>
-                    </div>
-                </div>
-            </div>
+                    <button type="submit" class="btn btn-primary">إضافة الكلية</button>
+                </form>
+            </details>
         </div>
-    </div>
+    @endif
 
-    <div style="height: 16px;"></div>
-
+    <h2 class="academic-list-title">الكليات <small>({{ $faculties->count() }})</small></h2>
     <div class="table-wrap">
         <table>
             <thead>
                 <tr>
-                    <th>#</th>
-                    <th>الاسم بالعربية</th>
-                    <th>الاسم بالإنجليزية</th>
+                    <th scope="col">الكلية</th>
                     @if($isUniversityAdmin)
                         <th>الإجراءات</th>
                     @endif
@@ -87,21 +55,23 @@
             <tbody>
                 @forelse($faculties as $faculty)
                     <tr>
-                        <td>{{ $faculty->id }}</td>
-                        <td>{{ $faculty->name_ar }}</td>
-                        <td>{{ $faculty->name_en ?: '—' }}</td>
+                        <td>
+                            <strong>{{ $faculty->name_ar }}</strong>
+                            @if($faculty->name_en)
+                                <small class="academic-secondary"><bdi>{{ $faculty->name_en }}</bdi></small>
+                            @endif
+                        </td>
 
                         @if($isUniversityAdmin)
                             <td>
-                                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                <div class="academic-actions">
                                     <a href="{{ route('admin.academic.faculties.edit', $faculty->id) }}" class="btn btn-secondary">
                                         تعديل
                                     </a>
 
                                     <form method="POST"
                                           action="{{ route('admin.academic.faculties.destroy', $faculty->id) }}"
-                                          onsubmit="return confirm('هل أنت متأكد من حذف هذه الكلية؟');"
-                                          style="display:inline;">
+                                          onsubmit="return confirm('هل أنت متأكد من حذف هذه الكلية؟');">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-danger">حذف</button>
@@ -112,7 +82,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $isUniversityAdmin ? 4 : 3 }}">
+                        <td colspan="{{ $isUniversityAdmin ? 2 : 1 }}">
                             <div class="empty-state">لا توجد كليات حتى الآن</div>
                         </td>
                     </tr>

@@ -91,7 +91,7 @@
 
                 <div class="card stats-card">
                     <div class="stats-title">بيانات الاستبيان</div>
-                    <div class="stats-value" style="font-size:18px;">
+                    <div class="stats-value" style="font-size: var(--text-section);">
                         {{ $survey->title }}
                     </div>
                     <div class="stats-note" style="margin-top:10px; line-height:1.9;">

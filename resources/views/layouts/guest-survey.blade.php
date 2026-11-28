@@ -166,6 +166,12 @@
                 padding: 14px;
             }
         }
+        .survey-creator {
+            margin: 0 0 8px;
+            color: #28335f;
+            text-align: center;
+            font-weight: 600;
+        }
     </style>
 
     @stack('styles')
@@ -194,6 +200,9 @@
         @yield('content')
 
         <div class="footer-note">
+            @if(filled($creatorName ?? null))
+                <p class="survey-creator">{{ $creatorName }}</p>
+            @endif
             جميع الحقوق محفوظة © {{ config('app.name', 'منصة الاستبيانات') }}
             <br>
             تم التطوير بواسطة مركز نظم وتكنولوجيا المعلومات - جامعة بورسعيد

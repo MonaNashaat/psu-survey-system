@@ -9,7 +9,7 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="{{ asset('css/admin.css') }}">
     @stack('styles')
@@ -48,14 +48,14 @@
                    class="sidebar-link {{ request()->routeIs('admin.surveys.*') ? 'active' : '' }}">
                     <span>الاستبيانات</span>
                 </a>
-                @unless(auth()->user()->isPresidencyAdmin())
+                @if(auth()->user()->isUniversityAdmin() || auth()->user()->isFacultyAdmin() || auth()->user()->isDepartmentAdmin())
                     <a href="{{ route('admin.templates.index') }}"
                     class="sidebar-link {{ request()->routeIs('admin.templates.*') ? 'active' : '' }}">
                         <span>قوالب الاستبيانات</span>
                     </a>
-                @endunless
+                @endif
             </div>
-            @unless(auth()->user()->isPresidencyAdmin())
+            @if(auth()->user()->isUniversityAdmin() || auth()->user()->isFacultyAdmin() || auth()->user()->isDepartmentAdmin())
             <div class="sidebar-section">
                 <div class="sidebar-section-title">الهيكل الأكاديمي</div>
 
@@ -76,13 +76,13 @@
 
                 <a href="{{ route('admin.academic.offerings.index') }}"
                    class="sidebar-link {{ request()->routeIs('admin.academic.offerings.*') ? 'active' : '' }}">
-                    <span>المواد المسجلة</span>
+                    <span>المقررات المسجلة</span>
                 </a>
                 @if(auth()->user()->isUniversityAdmin())
                     <a href="{{ route('admin.users.index') }}" class="btn btn-secondary">إدارة المستخدمين</a>
                 @endif
             </div>
-            @endunless
+            @endif
             <div class="sidebar-section sidebar-bottom">
                 <div class="sidebar-section-title">الحساب</div>
 

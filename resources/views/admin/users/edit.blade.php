@@ -48,6 +48,7 @@
                                 المكتب الفني لرئيس الجامعة
                             
                             </option>
+                            <option value="university_unit" {{ old('role', $user->role) === 'university_unit' ? 'selected' : '' }}>وحدة جامعية</option>
                             <option value="university_admin" {{ old('role', $user->role) == 'university_admin' ? 'selected' : '' }}>أدمن جامعة</option>
                             <option value="faculty_admin" {{ old('role', $user->role) == 'faculty_admin' ? 'selected' : '' }}>أدمن كلية</option>
                             <option value="department_admin" {{ old('role', $user->role) == 'department_admin' ? 'selected' : '' }}>أدمن قسم</option>
@@ -59,7 +60,7 @@
                         <label class="form-label">كلمة المرور الجديدة</label>
                         <input type="password" name="password">
                         <small style="display:block; margin-top:8px; color:#6b7280;">
-                            اتركي هذا الحقل فارغًا إذا لم تريدي تغيير كلمة المرور.
+                            اترك هذا الحقل فارغًا إذا لم ترد تغيير كلمة المرور.
                         </small>
                     </div>
                 </div>

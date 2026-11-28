@@ -18,6 +18,7 @@ use App\Models\SurveySection;
 use App\Models\SurveyTemplate;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
+use App\Rules\AcademicYear;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
@@ -30,11 +31,15 @@ class SurveyAdminController extends Controller
     public function index()
     {
         $surveys = $this->getVisibleSurveysQuery(auth()->user())
-            ->with(['faculty', 'department', 'courseOffering.course.department.faculty'])
+            ->with(['owner', 'faculty', 'department', 'courseOffering.course.department.faculty'])
+            ->withCount('responses')
             ->latest()
             ->get();
+        $manageableSurveys = $surveys->filter(fn (Survey $survey) => $this->canManageSurvey($survey));
+        $manageableSurveyIds = $manageableSurveys->modelKeys();
+        $activeManageableCount = $manageableSurveys->where('is_active', true)->whereNull('archived_at')->count();
 
-        return view('admin.surveys.index', compact('surveys'));
+        return view('admin.surveys.index', compact('surveys', 'manageableSurveyIds', 'activeManageableCount'));
     }
 
     public function __construct(
@@ -89,9 +94,11 @@ class SurveyAdminController extends Controller
     {
         $validated = $this->validateSurveyRequest($request);
         $user = auth()->user();
-        $surveyOwner = $user->isPresidencyAdmin()
-            ? Survey::OWNER_PRESIDENCY
-            : Survey::OWNER_QUALITY_CENTER;
+        $surveyOwner = match (true) {
+            $user->isPresidencyAdmin() => Survey::OWNER_PRESIDENCY,
+            $user->isUniversityUnit() => Survey::OWNER_UNIVERSITY_UNIT,
+            default => Survey::OWNER_QUALITY_CENTER,
+        };
 
         DB::transaction(function () use ($request, $validated, $user, $surveyOwner) {
             $courseOffering = $this->resolveCourseOffering($validated, $user);
@@ -142,14 +149,18 @@ class SurveyAdminController extends Controller
         $this->authorizeSurveyAccess($survey);
 
         $survey->load([
+            'owner',
             'faculty',
-            'department',
+            'department.faculty',
             'courseOffering.course.department.faculty',
             'sections.questions.options',
-            'questions',
+            'questions.options',
         ]);
 
-        return view('admin.surveys.show', compact('survey'));
+        $survey->loadCount('responses');
+        $canManage = $this->canManageSurvey($survey);
+
+        return view('admin.surveys.show', compact('survey', 'canManage'));
     }
 
     public function edit(Survey $survey)
@@ -180,19 +191,18 @@ class SurveyAdminController extends Controller
     public function update(Request $request, Survey $survey)
     {
         $this->authorizeSurveyManagement($survey);
-        if ($survey->responses()->exists()) {
-            return redirect()
-                ->route('admin.surveys.show', $survey->id)
-                ->with(
-                    'error',
-                    'لا يمكن تعديل هيكل الاستبيان بعد تسجيل إجابات، حفاظًا على البيانات والنتائج.'
-                );
-        }
-        // dd($request->input('sections'));
-        $validated = $this->validateSurveyRequest($request);
-        $user = auth()->user();
+        return DB::transaction(function () use ($request, $survey) {
+            $survey = Survey::lockForMutation($survey->id);
+            $this->authorizeSurveyManagement($survey);
 
-        DB::transaction(function () use ($request, $validated, $survey, $user) {
+            if ($survey->archived_at || $survey->responses()->exists()) {
+                return redirect()
+                    ->route('admin.surveys.show', $survey)
+                    ->with('error', 'لا يمكن تعديل استبيان مؤرشف أو استبيان سجّل إجابات.');
+            }
+
+            $validated = $this->validateSurveyRequest($request);
+            $user = auth()->user();
             $courseOffering = $this->resolveCourseOffering($validated, $user);
             [$scopeLevel, $facultyId, $departmentId] = $this->resolveSurveyScope($validated, $user, $courseOffering);
 
@@ -231,20 +241,84 @@ class SurveyAdminController extends Controller
             } else {
                 $this->saveSectionsAndQuestions($survey, $validated, $request->comments_question);
             }
-        });
+            return redirect()->route('admin.surveys.show', $survey)
+                ->with('success', 'تم تعديل الاستبيان بنجاح');
+        }, 3);
+    }
 
-        return redirect()->route('admin.surveys.show', $survey->id)
-            ->with('success', 'تم تعديل الاستبيان بنجاح');
+    public function closeActive()
+    {
+        $user = auth()->user();
+
+        $surveys = match (true) {
+            $user->canManageUniversitySurveys() => Survey::where('scope_level', 'university')
+                ->where('owner_user_id', $user->id),
+            $user->isFacultyAdmin() && $user->faculty_id !== null => Survey::where('scope_level', 'faculty')
+                ->where('faculty_id', $user->faculty_id),
+            $user->isDepartmentAdmin() && $user->department_id !== null => Survey::where('scope_level', 'department')
+                ->where('department_id', $user->department_id),
+            default => abort(403),
+        };
+
+        $closed = $surveys->where('is_active', true)
+            ->whereNull('archived_at')
+            ->update(['is_active' => false]);
+
+        return redirect()->route('admin.surveys.index')
+            ->with('success', $closed
+                ? "تم إغلاق الاستبيانات النشطة. عدد الاستبيانات التي تم إغلاقها: {$closed}"
+                : 'لا توجد استبيانات نشطة يمكنك إغلاقها.');
+    }
+
+    public function close(Survey $survey)
+    {
+        $this->authorizeSurveyManagement($survey);
+
+        return DB::transaction(function () use ($survey) {
+            $survey = Survey::lockForMutation($survey->id);
+            $this->authorizeSurveyManagement($survey);
+            $survey->update(['is_active' => false]);
+
+            return redirect()->route('admin.surveys.show', $survey)
+                ->with('success', 'تم إغلاق الاستبيان وإيقاف استقبال الردود.');
+        }, 3);
+    }
+
+    public function archive(Survey $survey)
+    {
+        $this->authorizeSurveyManagement($survey);
+
+        return DB::transaction(function () use ($survey) {
+            $survey = Survey::lockForMutation($survey->id);
+            $this->authorizeSurveyManagement($survey);
+            $survey->update([
+                'is_active' => false,
+                'archived_at' => $survey->archived_at ?? now(),
+            ]);
+
+            return redirect()->route('admin.surveys.show', $survey)
+                ->with('success', 'تمت أرشفة الاستبيان وحفظ نتائجه.');
+        }, 3);
     }
 
     public function destroy(Survey $survey)
     {
         $this->authorizeSurveyManagement($survey);
 
-        $survey->delete();
+        return DB::transaction(function () use ($survey) {
+            $survey = Survey::lockForMutation($survey->id);
+            $this->authorizeSurveyManagement($survey);
 
-        return redirect()->route('admin.surveys.index')
-            ->with('success', 'تم حذف الاستبيان بنجاح');
+            if ($survey->archived_at || $survey->responses()->exists()) {
+                return redirect()->route('admin.surveys.show', $survey)
+                    ->with('error', 'الحذف متاح للاستبيانات غير المؤرشفة التي لم تستقبل ردودًا.');
+            }
+
+            $survey->delete();
+
+            return redirect()->route('admin.surveys.index')
+                ->with('success', 'تم حذف الاستبيان بنجاح');
+        }, 3);
     }
 
     public function results(Survey $survey)
@@ -471,7 +545,7 @@ class SurveyAdminController extends Controller
         $validated = $request->validate($rules);
         $user = auth()->user();
 
-        if ($user->isUniversityAdmin() || $user->isPresidencyAdmin()) {
+        if ($user->canManageUniversitySurveys()) {
             $validated['survey_scope'] = 'general';
             $validated['scope_level'] = 'university';
             $validated['faculty_id'] = null;
@@ -745,7 +819,7 @@ class SurveyAdminController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->isPresidencyAdmin()) {
+        if ($user->isPresidencyAdmin() || $user->isUniversityUnit()) {
 
             $faculties = collect();
 
@@ -804,7 +878,7 @@ class SurveyAdminController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->isPresidencyAdmin()) {
+        if ($user->isPresidencyAdmin() || $user->isUniversityUnit()) {
             return collect();
         }
 
@@ -846,7 +920,7 @@ class SurveyAdminController extends Controller
 
     private function getVisibleSurveysQuery(User $user)
     {
-        if ($user->isUniversityAdmin() || $user->isPresidencyAdmin()) {
+        if ($user->canManageUniversitySurveys()) {
             return Survey::where('scope_level', 'university')
                 ->where('owner_user_id', $user->id);
         }
@@ -895,7 +969,7 @@ class SurveyAdminController extends Controller
 
     private function resolveSurveyScope(array $validated, User $user, ?CourseOffering $courseOffering = null): array
     {
-        if ($user->isUniversityAdmin() || $user->isPresidencyAdmin()) {
+        if ($user->canManageUniversitySurveys()) {
             return ['university', null, null];
         }
 
@@ -953,7 +1027,7 @@ class SurveyAdminController extends Controller
         $user = auth()->user();
 
         // University-level accounts: access only their own surveys.
-        if ($user->isUniversityAdmin() || $user->isPresidencyAdmin()) {
+        if ($user->canManageUniversitySurveys()) {
 
             if (
                 $survey->scope_level === 'university'
@@ -1011,50 +1085,27 @@ class SurveyAdminController extends Controller
 
     private function authorizeSurveyManagement(Survey $survey): void
     {
+        abort_unless($this->canManageSurvey($survey), 403, 'ليس لديك صلاحية تعديل هذا الاستبيان');
+    }
+
+    private function canManageSurvey(Survey $survey): bool
+    {
         $user = auth()->user();
 
-        // University-level accounts can manage only their own surveys.
-        if ($user->isUniversityAdmin() || $user->isPresidencyAdmin()) {
-
-            if (
+        return match (true) {
+            $user->canManageUniversitySurveys() =>
                 $survey->scope_level === 'university'
-                && (int) $survey->owner_user_id === (int) $user->id
-            ) {
-                return;
-            }
-
-            abort(403, 'ليس لديك صلاحية تعديل هذا الاستبيان');
-        }
-
-        // Faculty admins can manage faculty-level surveys.
-        if ($user->isFacultyAdmin()) {
-
-            if (
+                && (int) $survey->owner_user_id === (int) $user->id,
+            $user->isFacultyAdmin() =>
                 $survey->scope_level === 'faculty'
                 && $survey->faculty_id !== null
-                && (int) $survey->faculty_id === (int) $user->faculty_id
-            ) {
-                return;
-            }
-
-            abort(403, 'ليس لديك صلاحية تعديل هذا الاستبيان');
-        }
-
-        // Department admins can manage their department surveys.
-        if ($user->isDepartmentAdmin()) {
-
-            if (
+                && (int) $survey->faculty_id === (int) $user->faculty_id,
+            $user->isDepartmentAdmin() =>
                 $survey->scope_level === 'department'
                 && $survey->department_id !== null
-                && (int) $survey->department_id === (int) $user->department_id
-            ) {
-                return;
-            }
-
-            abort(403, 'ليس لديك صلاحية تعديل هذا الاستبيان');
-        }
-
-        abort(403, 'ليس لديك صلاحية تعديل هذا الاستبيان');
+                && (int) $survey->department_id === (int) $user->department_id,
+            default => false,
+        };
     }
 
     private function authorizeSurveyResultsAccess(Survey $survey): void
@@ -1083,7 +1134,7 @@ class SurveyAdminController extends Controller
             ->latest()
             ->get();
 
-        $academicYears = $offerings->pluck('academic_year')->filter()->unique()->values();
+        $academicYears = $offerings->pluck('academic_year')->filter(fn ($year) => $year && AcademicYear::normalize($year))->unique()->sortDesc()->values();
         $semesters = [
             'first' => 'الفصل الدراسي الأول',
             'second' => 'الفصل الدراسي الثاني',
@@ -1114,7 +1165,7 @@ class SurveyAdminController extends Controller
             'template_id' => 'required|exists:survey_templates,id',
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'academic_year' => 'required|string|max:255',
+            'academic_year' => ['bail', 'required', new AcademicYear],
             'semester' => 'required|in:first,second,summer',
             'expected_responses' => 'nullable|integer|min:1',
             'auto_close_on_limit' => 'nullable|boolean',
@@ -1136,7 +1187,7 @@ class SurveyAdminController extends Controller
         }
 
         $offerings = CourseOffering::with('course.department.faculty')
-            ->where('academic_year', $validated['academic_year'])
+            ->forAcademicYear(AcademicYear::normalize($validated['academic_year']))
             ->where('semester', $validated['semester'])
             ->whereHas('course', function ($query) use ($user) {
                 $query->where('department_id', $user->department_id);
@@ -1201,8 +1252,7 @@ class SurveyAdminController extends Controller
         $user = auth()->user();
 
         if (
-            !$user->isUniversityAdmin() &&
-            !$user->isPresidencyAdmin() &&
+            !$user->canManageUniversitySurveys() &&
             !$user->isFacultyAdmin() &&
             !$user->isDepartmentAdmin()
         ) {

@@ -74,7 +74,7 @@
                     @endphp
 
                     <div style="border:1px solid #e4e8f0; border-radius:14px; padding:16px; margin-bottom:14px; background:#fafbff;">
-                        <div style="font-weight:700; margin-bottom:10px;">
+                        <div style="font-weight: var(--weight-semibold); margin-bottom:10px;">
                             {{ $question->display_order }}. {{ $question->question_text }}
                         </div>
 
@@ -134,7 +134,7 @@
                     @endphp
 
                     <div style="border:1px solid #e4e8f0; border-radius:14px; padding:16px; margin-bottom:14px; background:#fafbff;">
-                        <div style="font-weight:700; margin-bottom:10px;">
+                        <div style="font-weight: var(--weight-semibold); margin-bottom:10px;">
                             {{ $question->question_text }}
                         </div>
 
@@ -269,10 +269,10 @@
                 <div><strong>الفرقة:</strong> {{ $survey->courseOffering?->level ?? $survey->level ?? '—' }}</div>
                 <div><strong>القائم على التدريس:</strong> {{ $survey->courseOffering?->instructor_name ?? '—' }}</div>
                 <div><strong>الهيئة المعاونة:</strong> {{ $survey->courseOffering?->assistant_name ?? '—' }}</div>
-                <div><strong>الحالة:</strong> {{ $survey->is_active ? 'نشط' : 'غير نشط' }}</div>
+                <div><strong>الحالة:</strong> {{ $survey->archived_at ? 'مؤرشف' : ($survey->is_active ? 'نشط' : 'غير نشط') }}</div>
                 <div><strong>الحد الأقصى للردود:</strong> {{ $survey->expected_responses ?? 'غير محدد' }}</div>
                 <div><strong>إغلاق تلقائي عند بلوغ الحد:</strong> {{ $survey->auto_close_on_limit ? 'نعم' : 'لا' }}</div>
-                <div><strong>السماح بأكثر من رد من نفس الجهاز:</strong> {{ $survey->allow_multiple_submissions ? 'نعم' : 'لا' }}</div>
+                <div><strong>السماح بأكثر من رد من نفس المتصفح:</strong> {{ $survey->allow_multiple_submissions ? 'نعم' : 'لا' }}</div>
             </div>
         </div>
     </div>
@@ -422,8 +422,8 @@
     }
 
     .question-title {
-        font-size: 16px;
-        font-weight: 800;
+        font-size: var(--text-body);
+        font-weight: var(--weight-bold);
         color: #28335f;
         margin-bottom: 12px;
         line-height: 1.8;

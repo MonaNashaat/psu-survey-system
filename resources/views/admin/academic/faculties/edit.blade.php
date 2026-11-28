@@ -6,29 +6,29 @@
 @endphp
 
 @section('content')
-    <div class="page-actions">
+    <div class="page-actions academic-actions">
         <a href="{{ route('admin.academic.faculties.index') }}" class="btn btn-secondary">الرجوع إلى الكليات</a>
     </div>
 
     <div class="card">
         <div class="card-body">
-            <h2 class="section-title">تعديل الكلية</h2>
-
             <form method="POST" action="{{ route('admin.academic.faculties.update', $faculty->id) }}">
                 @csrf
                 @method('PUT')
 
-                <div class="form-group">
-                    <label class="form-label">اسم الكلية بالعربية</label>
-                    <input type="text" name="name_ar" value="{{ old('name_ar', $faculty->name_ar) }}" required>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label">اسم الكلية بالعربية</label>
+                        <input type="text" name="name_ar" value="{{ old('name_ar', $faculty->name_ar) }}" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">اسم الكلية بالإنجليزية</label>
+                        <input type="text" name="name_en" value="{{ old('name_en', $faculty->name_en) }}">
+                    </div>
                 </div>
 
-                <div class="form-group">
-                    <label class="form-label">اسم الكلية بالإنجليزية</label>
-                    <input type="text" name="name_en" value="{{ old('name_en', $faculty->name_en) }}">
-                </div>
-
-                <div class="page-actions">
+                <div class="page-actions academic-actions">
                     <button type="submit" class="btn btn-primary">حفظ التعديلات</button>
                     <a href="{{ route('admin.academic.faculties.index') }}" class="btn btn-secondary">إلغاء</a>
                 </div>

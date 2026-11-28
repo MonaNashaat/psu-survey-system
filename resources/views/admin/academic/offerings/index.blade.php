@@ -1,8 +1,8 @@
 @extends('layouts.admin')
 
 @php
-    $pageTitle = 'إدارة المواد المسجلة';
-    $pageSubtitle = 'إضافة وعرض المواد المسجلة المرتبطة بالمقررات';
+    $pageTitle = 'إدارة المقررات المسجلة';
+    $pageSubtitle = 'متابعة طرح المقررات حسب العام والفصل الدراسي';
 
     $currentUser = auth()->user();
     $isUniversityAdmin = $currentUser?->role === 'university_admin';
@@ -20,20 +20,21 @@
         ];
     @endphp
 
-    <div class="page-actions">
+    <div class="page-actions academic-actions">
         <a href="{{ route('admin.academic.faculties.index') }}" class="btn btn-secondary">الكليات</a>
         <a href="{{ route('admin.academic.departments.index') }}" class="btn btn-secondary">الأقسام</a>
         <a href="{{ route('admin.academic.courses.index') }}" class="btn btn-secondary">المقررات</a>
     </div>
 
-    <div class="grid-2">
-        @if($canManageOfferings)
-            <div class="card">
-                <div class="card-body">
-                    <h2 class="section-title">إضافة مادة مسجلة جديدة</h2>
+    @if($canManageOfferings)
+        <div class="academic-options">
+            <details class="card card-body academic-panel" @if(old('academic_form') === 'add') open @endif>
+                <summary>إضافة مقرر مسجل</summary>
+                <form method="POST" action="{{ route('admin.academic.offerings.store') }}">
+                    @csrf
+                    <input type="hidden" name="academic_form" value="add">
 
-                    <form method="POST" action="{{ route('admin.academic.offerings.store') }}">
-                        @csrf
+                    <div class="grid-2">
 
                         <div class="form-group">
                             <label class="form-label">المقرر</label>
@@ -49,7 +50,7 @@
 
                         <div class="form-group">
                             <label class="form-label">العام الدراسي</label>
-                            <input type="text" name="academic_year" value="{{ old('academic_year') }}" placeholder="مثال: 2024-2025" required>
+                            <input type="text" name="academic_year" value="{{ old('academic_year') }}" placeholder="2026/2027" dir="ltr" pattern="[0-9]{4}/[0-9]{4}" title="اكتب العام الدراسي بالصيغة 2026/2027" required>
                         </div>
 
                         <div class="form-group">
@@ -77,100 +78,41 @@
                             <input type="text" name="assistant_name" value="{{ old('assistant_name') }}">
                         </div>
 
-                        <button type="submit" class="btn btn-primary">إضافة المادة</button>
-                    </form>
-                </div>
-            </div>
-            <div class="card">
-                <div class="card-body">
-                    <h2 class="section-title">رفع المواد المسجلة من ملف</h2>
-            
-                    <div class="page-actions" style="margin-bottom: 16px;">
-                        <a href="{{ asset('templates/offerings_template.xlsx') }}" class="btn btn-secondary" download>
-                            تحميل Template Excel
-                        </a>
-                        {{-- <a href="{{ asset('templates/offerings_template.csv') }}" class="btn btn-secondary" download>
-                            تحميل Template CSV
-                        </a> --}}
-                    </div>
-            
-                    <form method="POST" action="{{ route('admin.academic.offerings.import') }}" enctype="multipart/form-data">
-                        @csrf
-            
-                        <div class="form-group">
-                            <label class="form-label">ملف Excel</label>
-                            <input type="file" name="file" accept=".xlsx,.xls,.csv" required>
-                        </div>
-            
-                        <div class="form-group">
-                            <div class="empty-state" style="margin:0; text-align:right;">
-                                يجب أن يحتوي الملف على الأعمدة التالية:
-                                <br>
-                                <strong>course_code</strong>, <strong>academic_year</strong>, <strong>semester</strong>, <strong>level</strong>
-                                <br>
-                                <strong>instructor_name</strong>, <strong>assistant_name</strong>
-                            </div>
-                        </div>
-            
-                        <button type="submit" class="btn btn-primary">رفع الملف</button>
-                    </form>
-                </div>
-            </div>
-        @endif
-
-        <div class="card">
-            <div class="card-body">
-                <h2 class="section-title">ملخص سريع</h2>
-
-                <div class="grid-2">
-                    <div class="card stats-card">
-                        <div class="stats-title">عدد المواد المسجلة</div>
-                        <div class="stats-value">{{ $offerings->count() }}</div>
                     </div>
 
-                    <div class="card stats-card">
-                        <div class="stats-title">عدد المقررات</div>
-                        <div class="stats-value">{{ $courses->count() }}</div>
-                    </div>
-                </div>
+                    <button type="submit" class="btn btn-primary">إضافة المقرر المسجل</button>
+                </form>
+            </details>
 
-                <div style="height: 12px;"></div>
-
-                <div class="card stats-card">
-                    <div class="stats-title">آخر مادة مضافة</div>
-                    <div class="stats-value" style="font-size:18px;">
-                        {{ $offerings->first()?->course?->name_ar ?? '—' }}
+            <details class="card card-body academic-panel" @if(old('academic_form') === 'import' || $errors->has('file')) open @endif>
+                <summary>استيراد من ملف</summary>
+                <form method="POST" action="{{ route('admin.academic.offerings.import') }}" enctype="multipart/form-data">
+                    @csrf
+                    <input type="hidden" name="academic_form" value="import">
+                    <div class="form-group">
+                        <label class="form-label" for="academic-import-file">ملف المقررات (Excel أو CSV)</label>
+                        <input id="academic-import-file" type="file" name="file" accept=".xlsx,.xls,.csv" required>
                     </div>
-                    <div class="stats-note">
-                        {{ $offerings->first()?->academic_year ?? '' }}
-                        @if($offerings->first()?->semester)
-                            | {{ $semesterLabels[$offerings->first()?->semester] ?? $offerings->first()?->semester }}
-                        @endif
-                        @if($offerings->first()?->level)
-                            | {{ $offerings->first()?->level }}
-                        @endif
+                    <p><small>أعمدة النموذج: <code>course_code</code> و<code>academic_year</code> و<code>semester</code> و<code>level</code> و<code>instructor_name</code> و<code>assistant_name</code>.</small></p>
+                    <div class="academic-actions">
+                        <button type="submit" class="btn btn-primary">استيراد الملف</button>
+                        <a href="{{ asset('templates/offerings_template.xlsx') }}" class="btn btn-secondary" download>تحميل نموذج Excel</a>
                     </div>
-                </div>
-            </div>
+                </form>
+            </details>
         </div>
-    </div>
+    @endif
 
-    <div style="height: 16px;"></div>
-
+    <h2 class="academic-list-title">المقررات المسجلة <small>({{ $offerings->count() }})</small></h2>
     <div class="table-wrap">
         <table>
             <thead>
                 <tr>
-                    <th>#</th>
-                    <th>الكلية</th>
-                    <th>القسم</th>
-                    <th>المقرر</th>
-                    <th>الكود</th>
-                    <th>العام الدراسي</th>
-                    <th>الفصل الدراسي</th>
-                    <th>الفرقة</th>
-                    <th>القائم على التدريس</th>
-                    <th>الهيئة المعاونة</th>
+                    <th scope="col">المقرر</th>
+                    <th scope="col">القسم والكلية</th>
+                    <th scope="col">العام والفصل الدراسي</th>
+                    <th scope="col">الفرقة</th>
+                    <th scope="col">التدريس</th>
                     @if($canManageOfferings)
                         <th>الإجراءات</th>
                     @endif
@@ -179,28 +121,40 @@
             <tbody>
                 @forelse($offerings as $offering)
                     <tr>
-                        <td>{{ $offering->id }}</td>
-                        <td>{{ $offering->course?->department?->faculty?->name_ar ?? '—' }}</td>
-                        <td>{{ $offering->course?->department?->name_ar ?? '—' }}</td>
-                        <td>{{ $offering->course?->name_ar ?? '—' }}</td>
-                        <td>{{ $offering->course?->code ?: '—' }}</td>
-                        <td>{{ $offering->academic_year }}</td>
-                        <td>{{ $semesterLabels[$offering->semester] ?? $offering->semester }}</td>
+                        <td>
+                            <strong>{{ $offering->course?->name_ar ?? '—' }}</strong>
+                            @if($offering->course?->code)
+                                <small class="academic-secondary"><bdi>{{ $offering->course->code }}</bdi></small>
+                            @endif
+                        </td>
+                        <td>
+                            {{ $offering->course?->department?->name_ar ?? '—' }}
+                            @if($offering->course?->department?->faculty)
+                                <small class="academic-secondary">{{ $offering->course->department->faculty->name_ar }}</small>
+                            @endif
+                        </td>
+                        <td>
+                            <bdi>{{ $offering->academic_year }}</bdi>
+                            <small class="academic-secondary">{{ $semesterLabels[$offering->semester] ?? $offering->semester }}</small>
+                        </td>
                         <td>{{ $offering->level }}</td>
-                        <td>{{ $offering->instructor_name ?: '—' }}</td>
-                        <td>{{ $offering->assistant_name ?: '—' }}</td>
+                        <td>
+                            {{ $offering->instructor_name ?: '—' }}
+                            @if($offering->assistant_name)
+                                <small class="academic-secondary">الهيئة المعاونة: {{ $offering->assistant_name }}</small>
+                            @endif
+                        </td>
 
                         @if($canManageOfferings)
                             <td>
-                                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                <div class="academic-actions">
                                     <a href="{{ route('admin.academic.offerings.edit', $offering->id) }}" class="btn btn-secondary">
                                         تعديل
                                     </a>
 
                                     <form method="POST"
                                           action="{{ route('admin.academic.offerings.destroy', $offering->id) }}"
-                                          onsubmit="return confirm('هل أنت متأكد من حذف هذه المادة المسجلة؟');"
-                                          style="display:inline;">
+                                          onsubmit="return confirm('هل أنت متأكد من حذف هذا المقرر المسجل؟');">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-danger">حذف</button>
@@ -211,8 +165,8 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $canManageOfferings ? 11 : 10 }}">
-                            <div class="empty-state">لا توجد طروحات دراسية حتى الآن</div>
+                        <td colspan="{{ $canManageOfferings ? 6 : 5 }}">
+                            <div class="empty-state">لا توجد مقررات مسجلة حتى الآن</div>
                         </td>
                     </tr>
                 @endforelse

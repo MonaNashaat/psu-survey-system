@@ -135,7 +135,7 @@ class UserManagementController extends Controller
         $rules = [
             'name' => 'required|string|max:255',
             'email' => $emailRule,
-            'role' => 'required|in:university_admin,presidency_admin,faculty_admin,department_admin,results_viewer',
+            'role' => 'required|in:university_admin,presidency_admin,university_unit,faculty_admin,department_admin,results_viewer',
             'faculty_id' => 'nullable|exists:faculties,id',
             'department_id' => 'nullable|exists:departments,id',
             'password' => $user ? 'nullable|string|min:6' : 'required|string|min:6',
@@ -143,7 +143,7 @@ class UserManagementController extends Controller
 
         $validated = $request->validate($rules);
 
-        if (in_array($validated['role'], ['university_admin', 'presidency_admin'], true)) {
+        if (in_array($validated['role'], ['university_admin', 'presidency_admin', 'university_unit'], true)) {
             $validated['faculty_id'] = null;
             $validated['department_id'] = null;
         }

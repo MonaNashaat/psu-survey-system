@@ -2,13 +2,18 @@
 
 namespace App\Models;
 
+use App\Rules\AcademicYear;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class Survey extends Model
 {
     public const OWNER_QUALITY_CENTER = 'quality_center';
 
     public const OWNER_PRESIDENCY = 'presidency';
+
+    public const OWNER_UNIVERSITY_UNIT = 'university_unit';
 
     protected $fillable = [
         'title',
@@ -30,10 +35,31 @@ class Survey extends Model
         'start_date',
         'end_date',
         'is_active',
+        'archived_at',
         'expected_responses',
         'auto_close_on_limit',
         'allow_multiple_submissions',
     ];
+
+    protected $casts = ['archived_at' => 'datetime'];
+
+    public static function lockForMutation($id): self
+    {
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            // SQLite has no row locks. Acquire its write lock before any reads.
+            static::query()->whereKey($id)->toBase()->update(['id' => DB::raw('id')]);
+        }
+
+        return static::query()->lockForUpdate()->findOrFail($id);
+    }
+
+    protected function academicYear(): Attribute
+    {
+        return Attribute::make(
+            get: fn (?string $value) => $value === null ? null : (AcademicYear::normalize($value) ?? $value),
+            set: fn (?string $value) => $value === null ? null : (AcademicYear::normalize($value) ?? $value),
+        );
+    }
 
     public function faculty()
     {
@@ -119,7 +145,7 @@ class Survey extends Model
 
     public function isAvailableForSubmission(): bool
     {
-        if (!$this->is_active) {
+        if ($this->archived_at || !$this->is_active) {
             return false;
         }
 

@@ -53,7 +53,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
 
     Route::get('/surveys', [SurveyAdminController::class, 'index'])->name('surveys.index');
 
-    Route::middleware(['role:university_admin,presidency_admin,faculty_admin,department_admin'])->group(function () {        // static routes first
+    Route::middleware(['role:university_admin,presidency_admin,university_unit,faculty_admin,department_admin'])->group(function () {        // static routes first
         Route::get('/surveys/create', [SurveyAdminController::class, 'create'])->name('surveys.create');
         Route::post('/surveys', [SurveyAdminController::class, 'store'])->name('surveys.store');
 
@@ -63,10 +63,14 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
         Route::get('/surveys/export/active', [SurveyAdminController::class, 'exportActiveSurveys'])
             ->name('surveys.export.active');
 
+        Route::patch('/surveys/close-active', [SurveyAdminController::class, 'closeActive'])->name('surveys.close-active');
+
         // dynamic routes after static routes
         Route::get('/surveys/{survey}', [SurveyAdminController::class, 'show'])->name('surveys.show');
         Route::get('/surveys/{survey}/edit', [SurveyAdminController::class, 'edit'])->name('surveys.edit');
         Route::put('/surveys/{survey}', [SurveyAdminController::class, 'update'])->name('surveys.update');
+        Route::patch('/surveys/{survey}/close', [SurveyAdminController::class, 'close'])->name('surveys.close');
+        Route::patch('/surveys/{survey}/archive', [SurveyAdminController::class, 'archive'])->name('surveys.archive');
         Route::delete('/surveys/{survey}', [SurveyAdminController::class, 'destroy'])->name('surveys.destroy');
 
         Route::get('/surveys/{survey}/permissions', [SurveyAdminController::class, 'permissions'])->name('surveys.permissions');

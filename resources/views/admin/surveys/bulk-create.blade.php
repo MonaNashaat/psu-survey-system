@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @php
-    $pageTitle = 'إنشاء استبيانات جماعيًا';
+    $pageTitle = 'إنشاء استبيانات بشكل مجمع';
     $pageSubtitle = 'إنشاء استبيانات متعددة للمقررات داخل القسم بالاعتماد على قالب واحد';
 @endphp
 
@@ -85,7 +85,7 @@
 
                 <div class="checkbox-row">
                     <input type="checkbox" id="allow_multiple_submissions" name="allow_multiple_submissions" {{ old('allow_multiple_submissions') ? 'checked' : '' }}>
-                    <label for="allow_multiple_submissions" style="margin:0;">السماح بأكثر من رد من نفس الجهاز</label>
+                    <label for="allow_multiple_submissions" style="margin:0;">السماح بأكثر من رد من نفس المتصفح</label>
                 </div>
 
                 <div style="height:16px;"></div>
