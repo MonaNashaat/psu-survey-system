@@ -64,7 +64,9 @@
             <a href="{{ route('admin.surveys.index') }}" class="btn btn-secondary">رجوع إلى الاستبيانات</a>
             <a href="{{ route('admin.surveys.results', $survey) }}" class="btn btn-primary">عرض النتائج</a>
             <a href="{{ route('surveys.show', $survey) }}" target="_blank" rel="noopener" class="btn btn-secondary">فتح الرابط العام</a>
-            <a href="{{ route('admin.surveys.analysis.export', $survey) }}" class="btn btn-secondary">تصدير التحليل Excel</a>
+            @if($survey->isCourseSurvey())
+                <a href="{{ route('admin.surveys.analysis.export', $survey) }}" class="btn btn-secondary">تصدير التحليل Excel</a>
+            @endif
         </div>
 
         <section class="card card-body detail-overview" aria-label="ملخص الاستبيان">
