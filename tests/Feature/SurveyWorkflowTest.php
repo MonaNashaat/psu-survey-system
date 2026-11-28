@@ -9,6 +9,8 @@ use App\Models\SurveyTemplate;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class SurveyWorkflowTest extends TestCase
@@ -251,6 +253,57 @@ class SurveyWorkflowTest extends TestCase
             ->assertSee('Saved template section')
             ->assertSee('Saved template question')
             ->assertSee('Saved template option');
+    }
+
+    public function test_results_export_keeps_answers_starting_with_equals_as_text(): void
+    {
+        $admin = User::factory()->create(['role' => 'university_admin']);
+        $survey = Survey::create(['title' => 'University survey', 'scope_level' => 'university', 'owner_user_id' => $admin->id]);
+        $question = $survey->questions()->create(['question_text' => 'Comment', 'type' => 'text']);
+
+        $this->post(route('surveys.submit', $survey), [
+            'answers' => [$question->id => '=1+1'],
+        ])->assertRedirect(route('surveys.thankyou'));
+
+        $response = $this->actingAs($admin)->get(route('admin.surveys.export.excel', $survey))
+            ->assertDownload("survey-results-{$survey->id}.xlsx");
+        $path = $response->baseResponse->getFile()->getPathname();
+        try {
+            $sheet = IOFactory::load($path)->getActiveSheet();
+            $this->assertSame('=1+1', $sheet->getCell('C2')->getValue());
+            $this->assertSame(DataType::TYPE_STRING, $sheet->getCell('C2')->getDataType());
+            $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('A2')->getDataType());
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function test_analysis_export_keeps_formula_like_comments_as_text(): void
+    {
+        $admin = User::factory()->create(['role' => 'university_admin']);
+        $survey = Survey::create(['title' => 'استبيان تحليل', 'scope_level' => 'university', 'owner_user_id' => $admin->id]);
+        $question = $survey->questions()->create(['question_text' => 'Comment', 'type' => 'text']);
+
+        $this->post(route('surveys.submit', $survey), [
+            'answers' => [$question->id => '=1+1'],
+        ])->assertRedirect(route('surveys.thankyou'));
+
+        $response = $this->actingAs($admin)->get(route('admin.surveys.analysis.export', $survey))
+            ->assertDownload();
+        $path = $response->baseResponse->getFile()->getPathname();
+
+        try {
+            $sheet = IOFactory::load($path)->getSheet(0);
+            $cells = $sheet->getCellCollection();
+            $comments = collect($cells->getCoordinates())
+                ->map(fn ($coordinate) => $sheet->getCell($coordinate))
+                ->filter(fn ($cell) => $cell->getValue() === '=1+1');
+
+            $this->assertNotEmpty($comments);
+            $this->assertTrue($comments->every(fn ($cell) => $cell->getDataType() === DataType::TYPE_STRING));
+        } finally {
+            unlink($path);
+        }
     }
 
     private function addScaleQuestion(Survey $survey): QuestionOption

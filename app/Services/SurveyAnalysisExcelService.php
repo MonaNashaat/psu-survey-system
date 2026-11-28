@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Survey;
+use App\Support\ExcelTextValueBinder;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
@@ -42,6 +44,18 @@ class SurveyAnalysisExcelService
      */
     public function export(Survey $survey): string
     {
+        $previousBinder = Cell::getValueBinder();
+        Cell::setValueBinder(new ExcelTextValueBinder());
+
+        try {
+            return $this->writeWorkbook($survey);
+        } finally {
+            Cell::setValueBinder($previousBinder);
+        }
+    }
+
+    private function writeWorkbook(Survey $survey): string
+    {
         $analysis = $this->analysisService->analyze($survey);
 
         /*
@@ -76,11 +90,6 @@ class SurveyAnalysisExcelService
             $analysis
         );
 
-        $this->buildResponsesSheet(
-            $sheet,
-            $analysis
-        );
-
         /*
         |--------------------------------------------------------------------------
         | Charts Sheet
@@ -99,8 +108,6 @@ class SurveyAnalysisExcelService
         | Keep first sheet active
         |--------------------------------------------------------------------------
         */
-        $spreadsheet->setActiveSheetIndex(0);
-
         $spreadsheet->setActiveSheetIndex(0);
 
         $directory = storage_path(
