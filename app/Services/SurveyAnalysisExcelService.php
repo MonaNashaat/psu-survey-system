@@ -57,6 +57,7 @@ class SurveyAnalysisExcelService
     private function writeWorkbook(Survey $survey): string
     {
         $analysis = $this->analysisService->analyze($survey);
+        $survey->unsetRelation('responses');
 
         /*
      * Create a completely new workbook.
@@ -1053,11 +1054,13 @@ class SurveyAnalysisExcelService
          */
         $commentsStartRow = $summaryThirdRow + 2;
 
+        // Keep comment rows independent of the number of response columns.
+        $commentsLastColumn = $this->columnLetter(min($sectionAverageColumn, 18));
         $lastUsedRow = $this->appendCommentsSection(
             $sheet,
             $analysis,
             $commentsStartRow,
-            $lastColumn
+            $commentsLastColumn
         );
 
         /*
