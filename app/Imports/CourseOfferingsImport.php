@@ -2,6 +2,7 @@
 
 namespace App\Imports;
 
+use App\Exports\CourseOfferingsExport;
 use App\Models\Course;
 use App\Models\CourseOffering;
 use App\Models\User;
@@ -9,45 +10,78 @@ use App\Rules\AcademicYear;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
+use Maatwebsite\Excel\Imports\HeadingRowFormatter;
 
 class CourseOfferingsImport implements ToCollection, WithHeadingRow
 {
-    protected User $user;
+    private int $added = 0;
+    private int $updated = 0;
+    private int $unchanged = 0;
+    private array $skipped = [];
+    private int $sheet = 0;
 
-    public function __construct(User $user)
+    public function __construct(private User $user) {}
+
+    public function summary(): array
     {
-        $this->user = $user;
+        return [
+            'added' => $this->added,
+            'updated' => $this->updated,
+            'unchanged' => $this->unchanged,
+            'skipped' => $this->skipped,
+        ];
     }
 
     public function collection(Collection $rows): void
     {
-        foreach ($rows as $index => $row) {
-            $courseCode = trim((string) ($row['course_code'] ?? ''));
-            $academicYear = trim((string) ($row['academic_year'] ?? ''));
-            $semester = strtolower(trim((string) ($row['semester'] ?? '')));
-            $level = trim((string) ($row['level'] ?? ''));
-            $instructorName = trim((string) ($row['instructor_name'] ?? ''));
-            $assistantName = trim((string) ($row['assistant_name'] ?? ''));
+        $this->sheet++;
+        $aliases = HeadingRowFormatter::format(CourseOfferingsExport::HEADINGS);
+        $semesterCodes = array_flip(CourseOfferingsExport::SEMESTER_LABELS);
 
-            if ($courseCode === '' && $academicYear === '' && $semester === '' && $level === '') {
+        foreach ($rows as $index => $row) {
+            if (collect($row)->every(fn ($value) => blank($value))) {
                 continue;
             }
 
-            if ($courseCode === '' || $academicYear === '' || $semester === '' || $level === '') {
-                throw new \Exception('هناك بيانات ناقصة في الصف رقم ' . ($index + 2));
+            $read = fn (string $field) => trim((string) ($row[$field] ?? $row[$aliases[$field]] ?? ''));
+            $courseCode = $read('course_code');
+            $academicYear = $read('academic_year');
+            $semester = strtolower($read('semester'));
+            $semester = $semesterCodes[$semester] ?? $semester;
+            $level = $read('level');
+            $instructorName = $read('instructor_name');
+            $assistantName = $read('assistant_name');
+
+            $required = [
+                'كود المقرر' => $courseCode,
+                'العام الأكاديمي' => $academicYear,
+                'الفصل الدراسي' => $semester,
+                'الفرقة' => $level,
+            ];
+            $missing = array_keys(array_filter($required, fn ($value) => $value === ''));
+
+            if ($missing) {
+                $this->skip($index + 2, $courseCode, 'بيانات ناقصة: ' . implode('، ', $missing) . '.');
+                continue;
             }
 
             $academicYear = AcademicYear::normalize($academicYear);
             if ($academicYear === null) {
-                throw new \InvalidArgumentException('العام الدراسي في الصف رقم ' . ($index + 2) . ' غير صالح. ' . AcademicYear::MESSAGE);
+                $this->skip($index + 2, $courseCode, 'العام الأكاديمي غير صالح. ' . AcademicYear::MESSAGE);
+                continue;
             }
 
             if (!in_array($semester, ['first', 'second', 'summer'], true)) {
-                throw new \Exception('قيمة semester غير صحيحة في الصف رقم ' . ($index + 2) . '. القيم المسموحة: first, second, summer');
+                $this->skip($index + 2, $courseCode, 'الفصل الدراسي غير صالح. القيم المسموحة: first أو second أو summer.');
+                continue;
             }
 
-            $courseQuery = Course::with('department.faculty')
-                ->where('code', $courseCode);
+            if (max(mb_strlen($level), mb_strlen($instructorName), mb_strlen($assistantName)) > 255) {
+                $this->skip($index + 2, $courseCode, 'أحد حقول الفرقة أو القائم على التدريس أو الهيئة المعاونة يتجاوز 255 حرفًا.');
+                continue;
+            }
+
+            $courseQuery = Course::query()->where('code', $courseCode);
 
             if ($this->user->isFacultyAdmin()) {
                 $courseQuery->whereHas('department', function ($query) {
@@ -59,15 +93,47 @@ class CourseOfferingsImport implements ToCollection, WithHeadingRow
                 $courseQuery->where('department_id', $this->user->department_id);
             }
 
-            $course = $courseQuery->first();
-
-            if (!$course) {
-                throw new \Exception(
-                    'لم يتم العثور على مقرر بالكود ' . $courseCode .
-                    ' داخل نطاق صلاحية المستخدم في الصف رقم ' . ($index + 2)
-                );
+            if ($read('department_name') !== '') {
+                $courseQuery->whereRelation('department', 'name_ar', $read('department_name'));
             }
 
+            if ($read('faculty_name') !== '') {
+                $courseQuery->whereRelation('department.faculty', 'name_ar', $read('faculty_name'));
+            }
+
+            $courseId = $read('course_id');
+            if ($courseId !== '') {
+                if (!ctype_digit($courseId)) {
+                    $this->skip($index + 2, $courseCode, 'معرّف المقرر غير صالح.');
+                    continue;
+                }
+
+                $courseQuery->whereKey($courseId);
+            } elseif ($read('course_name') !== '') {
+                $courseQuery->where('name_ar', $read('course_name'));
+            }
+
+            $courses = (clone $courseQuery)->limit(2)->get();
+
+            if ($courses->count() > 1) {
+                $matchingOfferings = $courseQuery
+                    ->whereHas('offerings', fn ($query) => $query->where('semester', $semester)->where('level', $level))
+                    ->limit(2)
+                    ->get();
+
+                if ($matchingOfferings->count() === 1) {
+                    $courses = $matchingOfferings;
+                }
+            }
+
+            if ($courses->count() !== 1) {
+                $this->skip($index + 2, $courseCode, $courses->isEmpty()
+                    ? 'كود المقرر غير موجود ضمن المقررات المتاحة لحسابك.'
+                    : 'تعذّر تحديد المقرر من الكود والفصل الدراسي والفرقة. استخدم ملف التصدير الذي يحتوي على معرّف المقرر.');
+                continue;
+            }
+
+            $course = $courses->first();
             $offering = CourseOffering::query()
                 ->where('course_id', $course->id)
                 ->where('semester', $semester)
@@ -83,7 +149,27 @@ class CourseOfferingsImport implements ToCollection, WithHeadingRow
                 'level' => $level,
                 'instructor_name' => $instructorName !== '' ? $instructorName : null,
                 'assistant_name' => $assistantName !== '' ? $assistantName : null,
-            ])->save();
+            ]);
+
+            if (!$offering->exists) {
+                $offering->save();
+                $this->added++;
+            } elseif ($offering->isDirty()) {
+                $offering->save();
+                $this->updated++;
+            } else {
+                $this->unchanged++;
+            }
         }
+    }
+
+    private function skip(int $row, string $courseCode, string $reason): void
+    {
+        $this->skipped[] = [
+            'sheet' => $this->sheet,
+            'row' => $row,
+            'course_code' => mb_strimwidth($courseCode, 0, 80, '…'),
+            'reason' => $reason,
+        ];
     }
 }

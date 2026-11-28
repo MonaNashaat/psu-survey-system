@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exports\CourseOfferingsExport;
+use App\Exports\CoursesExport;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\CourseOffering;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Rules\AcademicYear;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Imports\CoursesImport;
@@ -84,7 +87,8 @@ class AcademicStructureController extends Controller
                 ->where('department_id', $user->department_id);
         }
 
-        return Course::query()->with('department.faculty');
+        return Course::query()->with('department.faculty')
+            ->when(!$user->isUniversityAdmin(), fn ($query) => $query->whereRaw('1 = 0'));
     }
 
     protected function visibleOfferingsQuery()
@@ -107,7 +111,8 @@ class AcademicStructureController extends Controller
                 });
         }
 
-        return CourseOffering::query()->with('course.department.faculty');
+        return CourseOffering::query()->with('course.department.faculty')
+            ->when(!$user->isUniversityAdmin(), fn ($query) => $query->whereRaw('1 = 0'));
     }
 
     protected function ensureDepartmentBelongsToScope(int $departmentId): Department
@@ -325,14 +330,41 @@ class AcademicStructureController extends Controller
             ->with('success', 'تم حذف القسم بنجاح');
     }
 
-    public function coursesIndex()
+    private function searchCourses(Builder $query, string $search): Builder
+    {
+        $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+
+        return $query->where(function (Builder $query) use ($pattern) {
+            $query->whereRaw("code LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("name_ar LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("name_en LIKE ? ESCAPE '!'", [$pattern]);
+        });
+    }
+
+    public function coursesIndex(Request $request)
     {
         $this->ensureDepartmentFacultyOrUniversityAdmin();
 
-        $courses = $this->visibleCoursesQuery()->latest()->get();
+        $search = trim($request->string('q')->toString());
+        $courses = $this->visibleCoursesQuery()
+            ->when($search !== '', fn (Builder $query) => $this->searchCourses($query, $search))
+            ->latest()
+            ->orderByDesc('id')
+            ->paginate(25)
+            ->withQueryString();
         $departments = $this->visibleDepartmentsQuery()->orderBy('name_ar')->get();
 
-        return view('admin.academic.courses.index', compact('courses', 'departments'));
+        return view('admin.academic.courses.index', compact('courses', 'departments', 'search'));
+    }
+
+    public function coursesExport()
+    {
+        $this->ensureDepartmentFacultyOrUniversityAdmin();
+
+        return Excel::download(
+            new CoursesExport($this->visibleCoursesQuery()->latest()->orderByDesc('id')),
+            'courses.xlsx',
+        );
     }
 
     public function coursesStore(Request $request)
@@ -409,14 +441,43 @@ class AcademicStructureController extends Controller
             ->with('success', 'تم حذف المقرر بنجاح');
     }
 
-    public function offeringsIndex()
+    public function offeringsIndex(Request $request)
     {
         $this->ensureDepartmentFacultyOrUniversityAdmin();
 
-        $offerings = $this->visibleOfferingsQuery()->latest()->get();
+        $search = trim($request->string('q')->toString());
+        $academicYear = AcademicYear::normalize($request->string('academic_year')->toString());
+        $semester = $request->string('semester')->toString();
+        $semester = in_array($semester, ['first', 'second', 'summer'], true) ? $semester : '';
+        $level = trim($request->string('level')->toString());
+        $offeringsQuery = $this->visibleOfferingsQuery();
+        $academicYears = (clone $offeringsQuery)->distinct()->pluck('academic_year')
+            ->map(fn (string $year) => AcademicYear::normalize($year))
+            ->filter()->unique()->sortDesc()->values();
+        $levels = (clone $offeringsQuery)->distinct()->orderBy('level')->pluck('level');
+
+        $offerings = $offeringsQuery
+            ->when($search !== '', fn (Builder $query) => $query->whereHas('course', fn (Builder $course) => $this->searchCourses($course, $search)))
+            ->when($academicYear !== null, fn (Builder $query) => $query->forAcademicYear($academicYear))
+            ->when($semester !== '', fn (Builder $query) => $query->where('semester', $semester))
+            ->when($level !== '', fn (Builder $query) => $query->where('level', $level))
+            ->latest()
+            ->orderByDesc('id')
+            ->paginate(25)
+            ->withQueryString();
         $courses = $this->visibleCoursesQuery()->orderBy('name_ar')->get();
 
-        return view('admin.academic.offerings.index', compact('offerings', 'courses'));
+        return view('admin.academic.offerings.index', compact('offerings', 'courses', 'search', 'academicYears', 'academicYear', 'semester', 'levels', 'level'));
+    }
+
+    public function offeringsExport()
+    {
+        $this->ensureDepartmentFacultyOrUniversityAdmin();
+
+        return Excel::download(
+            new CourseOfferingsExport($this->visibleOfferingsQuery()->latest()->orderByDesc('id')),
+            'course-offerings.xlsx',
+        );
     }
 
     public function offeringsStore(Request $request)
@@ -527,13 +588,16 @@ class AcademicStructureController extends Controller
         ]);
 
         try {
-            Excel::import(new CourseOfferingsImport($this->user()), $request->file('file'));
+            $import = new CourseOfferingsImport($this->user());
+            Excel::import($import, $request->file('file'));
 
             return redirect()->route('admin.academic.offerings.index')
-                ->with('success', 'تم استيراد المواد المسجلة بنجاح');
+                ->with('offerings_import_summary', $import->summary());
         } catch (\Throwable $e) {
+            report($e);
+
             return redirect()->route('admin.academic.offerings.index')
-                ->with('error', 'حدث خطأ أثناء استيراد المواد المسجلة: ' . $e->getMessage());
+                ->with('error', 'تعذّر استيراد الملف. تحقق من أن الملف يطابق نموذج الاستيراد.');
         }
     }
 }

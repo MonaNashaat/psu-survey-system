@@ -24,7 +24,41 @@
         <a href="{{ route('admin.academic.faculties.index') }}" class="btn btn-secondary">الكليات</a>
         <a href="{{ route('admin.academic.departments.index') }}" class="btn btn-secondary">الأقسام</a>
         <a href="{{ route('admin.academic.courses.index') }}" class="btn btn-secondary">المقررات</a>
+        <a href="{{ route('admin.academic.offerings.export') }}" class="btn btn-primary">تصدير المقررات المسجلة Excel</a>
     </div>
+
+    @if($summary = session('offerings_import_summary'))
+        <section class="card card-body academic-import-summary" aria-labelledby="import-summary-title">
+            <h2 id="import-summary-title">نتيجة الاستيراد</h2>
+            <ul class="academic-actions academic-import-counts">
+                <li class="badge badge-success">أضيف {{ $summary['added'] }}</li>
+                <li class="badge btn-secondary">تحدّث {{ $summary['updated'] }}</li>
+                <li class="badge btn-secondary">بدون تغيير {{ $summary['unchanged'] }}</li>
+                <li class="badge badge-warning">لم يُستورد {{ count($summary['skipped']) }}</li>
+            </ul>
+
+            @if(!$summary['added'] && !$summary['updated'] && !$summary['unchanged'] && !$summary['skipped'])
+                <p>الملف لا يحتوي على صفوف بيانات بعد صف العناوين.</p>
+            @endif
+
+            @if($summary['skipped'])
+                <details class="academic-panel" open>
+                    <summary>أسباب عدم استيراد الصفوف</summary>
+                    <ul>
+                        @foreach($summary['skipped'] as $issue)
+                            <li>
+                                <strong>الصف {{ $issue['row'] }} من الورقة {{ $issue['sheet'] }}</strong>
+                                @if($issue['course_code'] !== '')
+                                    (<bdi>{{ $issue['course_code'] }}</bdi>)
+                                @endif
+                                <span>{{ $issue['reason'] }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </details>
+            @endif
+        </section>
+    @endif
 
     @if($canManageOfferings)
         <div class="academic-options">
@@ -93,7 +127,7 @@
                         <label class="form-label" for="academic-import-file">ملف المقررات (Excel أو CSV)</label>
                         <input id="academic-import-file" type="file" name="file" accept=".xlsx,.xls,.csv" required>
                     </div>
-                    <p><small>أعمدة النموذج: <code>course_code</code> و<code>academic_year</code> و<code>semester</code> و<code>level</code> و<code>instructor_name</code> و<code>assistant_name</code>.</small></p>
+                    <p><small>يمكنك استيراد ملف التصدير بعد تعديل العام الأكاديمي، أو استخدام نموذج Excel. أعمدة النموذج: <code>course_code</code> و<code>academic_year</code> و<code>semester</code> و<code>level</code> و<code>instructor_name</code> و<code>assistant_name</code>.</small></p>
                     <div class="academic-actions">
                         <button type="submit" class="btn btn-primary">استيراد الملف</button>
                         <a href="{{ asset('templates/offerings_template.xlsx') }}" class="btn btn-secondary" download>تحميل نموذج Excel</a>
@@ -103,7 +137,47 @@
         </div>
     @endif
 
-    <h2 class="academic-list-title">المقررات المسجلة <small>({{ $offerings->count() }})</small></h2>
+    <h2 class="academic-list-title">المقررات المسجلة <small>({{ $offerings->total() }})</small></h2>
+    <form method="GET" action="{{ route('admin.academic.offerings.index') }}" class="card card-body academic-search">
+        <div>
+            <label class="form-label" for="academic-search">كود المقرر أو اسمه</label>
+            <input id="academic-search" class="form-control" type="search" name="q" value="{{ $search }}">
+        </div>
+        <div>
+            <label class="form-label" for="academic-year-filter">العام الدراسي</label>
+            <select id="academic-year-filter" name="academic_year">
+                <option value="">كل الأعوام</option>
+                @foreach($academicYears as $year)
+                    <option value="{{ $year }}" @selected($academicYear === $year)>{{ $year }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="academic-semester-filter">الفصل الدراسي</label>
+            <select id="academic-semester-filter" name="semester">
+                <option value="">كل الفصول</option>
+                @foreach($semesterLabels as $value => $label)
+                    <option value="{{ $value }}" @selected($semester === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="academic-level-filter">الفرقة</label>
+            <select id="academic-level-filter" name="level">
+                <option value="">كل الفرق</option>
+                @foreach($levels as $option)
+                    <option value="{{ $option }}" @selected($level === $option)>{{ $option }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="academic-actions">
+            <button type="submit" class="btn btn-primary">بحث</button>
+            @if($search !== '' || $academicYear || $semester !== '' || $level !== '')
+                <a href="{{ route('admin.academic.offerings.index') }}" class="btn btn-secondary">مسح البحث</a>
+            @endif
+        </div>
+    </form>
+
     <div class="table-wrap">
         <table>
             <thead>
@@ -166,11 +240,12 @@
                 @empty
                     <tr>
                         <td colspan="{{ $canManageOfferings ? 6 : 5 }}">
-                            <div class="empty-state">لا توجد مقررات مسجلة حتى الآن</div>
+                            <div class="empty-state">{{ $search !== '' || $academicYear || $semester !== '' || $level !== '' ? 'لا توجد نتائج مطابقة للبحث.' : 'لا توجد مقررات مسجلة حتى الآن' }}</div>
                         </td>
                     </tr>
                 @endforelse
             </tbody>
         </table>
     </div>
+    @include('admin.academic.pagination', ['records' => $offerings])
 @endsection

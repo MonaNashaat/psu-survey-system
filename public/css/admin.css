@@ -605,3 +605,39 @@ tr:hover td {
     display: block;
     margin-block-start: 4px;
 }
+
+.academic-import-summary {
+    margin-block-end: 16px;
+}
+
+.academic-import-summary h2 {
+    margin: 0;
+}
+
+.academic-import-counts {
+    list-style: none;
+    padding: 0;
+}
+
+.academic-search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px;
+    margin-block-end: 14px;
+}
+
+.academic-search > :not(.academic-actions) {
+    flex: 1 1 10rem;
+    min-width: 0;
+}
+
+.academic-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-block-start: 14px;
+    color: var(--text-muted);
+}

@@ -119,6 +119,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
         Route::delete('/departments/{department}', [AcademicStructureController::class, 'departmentsDestroy'])->name('departments.destroy');
 
         Route::get('/courses', [AcademicStructureController::class, 'coursesIndex'])->name('courses.index');
+        Route::get('/courses/export', [AcademicStructureController::class, 'coursesExport'])->name('courses.export');
         Route::post('/courses', [AcademicStructureController::class, 'coursesStore'])->name('courses.store');
         Route::post('/courses/import', [AcademicStructureController::class, 'coursesImport'])->name('courses.import');
         Route::get('/courses/{course}/edit', [AcademicStructureController::class, 'coursesEdit'])->name('courses.edit');
@@ -126,6 +127,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
         Route::delete('/courses/{course}', [AcademicStructureController::class, 'coursesDestroy'])->name('courses.destroy');
 
         Route::get('/offerings', [AcademicStructureController::class, 'offeringsIndex'])->name('offerings.index');
+        Route::get('/offerings/export', [AcademicStructureController::class, 'offeringsExport'])->name('offerings.export');
         Route::post('/offerings', [AcademicStructureController::class, 'offeringsStore'])->name('offerings.store');
         Route::post('/offerings/import', [AcademicStructureController::class, 'offeringsImport'])->name('offerings.import');
         Route::get('/offerings/{offering}/edit', [AcademicStructureController::class, 'offeringsEdit'])->name('offerings.edit');

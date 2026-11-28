@@ -17,6 +17,7 @@
         <a href="{{ route('admin.academic.faculties.index') }}" class="btn btn-secondary">الكليات</a>
         <a href="{{ route('admin.academic.departments.index') }}" class="btn btn-secondary">الأقسام</a>
         <a href="{{ route('admin.academic.offerings.index') }}" class="btn btn-secondary">المقررات المسجلة</a>
+        <a href="{{ route('admin.academic.courses.export') }}" class="btn btn-primary">تصدير المقررات Excel</a>
     </div>
 
     @if($canManageCourses)
@@ -81,7 +82,20 @@
         </div>
     @endif
 
-    <h2 class="academic-list-title">المقررات <small>({{ $courses->count() }})</small></h2>
+    <h2 class="academic-list-title">المقررات <small>({{ $courses->total() }})</small></h2>
+    <form method="GET" action="{{ route('admin.academic.courses.index') }}" class="card card-body academic-search">
+        <div>
+            <label class="form-label" for="academic-search">كود المقرر أو اسمه</label>
+            <input id="academic-search" class="form-control" type="search" name="q" value="{{ $search }}">
+        </div>
+        <div class="academic-actions">
+            <button type="submit" class="btn btn-primary">بحث</button>
+            @if($search !== '')
+                <a href="{{ route('admin.academic.courses.index') }}" class="btn btn-secondary">مسح البحث</a>
+            @endif
+        </div>
+    </form>
+
     <div class="table-wrap">
         <table>
             <thead>
@@ -132,11 +146,12 @@
                 @empty
                     <tr>
                         <td colspan="{{ $canManageCourses ? 4 : 3 }}">
-                            <div class="empty-state">لا توجد مقررات حتى الآن</div>
+                            <div class="empty-state">{{ $search !== '' ? 'لا توجد نتائج مطابقة للبحث.' : 'لا توجد مقررات حتى الآن' }}</div>
                         </td>
                     </tr>
                 @endforelse
             </tbody>
         </table>
     </div>
+    @include('admin.academic.pagination', ['records' => $courses])
 @endsection
