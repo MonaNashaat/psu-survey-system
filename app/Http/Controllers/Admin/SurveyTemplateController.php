@@ -161,6 +161,7 @@ class SurveyTemplateController extends Controller
             'sections.*.questions' => 'required|array|min:1',
             'sections.*.questions.*.question_text' => 'required|string',
             'sections.*.questions.*.type' => 'required|in:scale,mcq,checkbox,text,short_text,date',
+            'sections.*.questions.*.is_required' => 'sometimes|boolean',
             'sections.*.questions.*.options' => 'nullable|array',
         ];
 
@@ -225,7 +226,7 @@ class SurveyTemplateController extends Controller
                     'survey_template_section_id' => $section->id,
                     'question_text' => $questionData['question_text'],
                     'type' => $questionData['type'],
-                    'is_required' => isset($questionData['is_required']),
+                    'is_required' => (bool) ($questionData['is_required'] ?? false),
                     'display_order' => $questionIndex + 1,
                 ]);
 

@@ -17,6 +17,40 @@ class SurveyWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_editing_a_template_persists_required_and_optional_questions(): void
+    {
+        $admin = User::factory()->create(['role' => 'university_admin']);
+        $template = SurveyTemplate::create([
+            'name' => 'Feedback template',
+            'scope_level' => 'university',
+        ]);
+
+        $payload = [
+            'name' => $template->name,
+            'sections' => [[
+                'title' => 'Feedback',
+                'questions' => [[
+                    'question_text' => 'What should we improve?',
+                    'type' => 'short_text',
+                    'is_required' => '1',
+                ]],
+            ]],
+        ];
+        $url = route('admin.templates.update', $template);
+
+        $this->actingAs($admin)->put($url, $payload)
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('admin.templates.index'));
+        $this->assertTrue((bool) $template->questions()->sole()->is_required);
+
+        unset($payload['sections'][0]['questions'][0]['is_required']);
+
+        $this->put($url, $payload)
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('admin.templates.index'));
+        $this->assertFalse((bool) $template->questions()->sole()->is_required);
+    }
+
     public function test_university_unit_can_publish_a_survey_and_view_its_results(): void
     {
         $unit = User::factory()->create(['role' => 'university_unit']);
