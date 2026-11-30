@@ -61,6 +61,7 @@
             <thead>
                 <tr>
                     <th scope="col">القسم</th>
+                    <th scope="col">كود القسم</th>
                     <th scope="col">الكلية</th>
                     @if($canManageDepartments)
                         <th>الإجراءات</th>
@@ -76,6 +77,7 @@
                                 <small class="academic-secondary"><bdi>{{ $department->name_en }}</bdi></small>
                             @endif
                         </td>
+                        <td><bdi>{{ $department->id }}</bdi></td>
                         <td>{{ $department->faculty?->name_ar ?? '—' }}</td>
 
                         @if($canManageDepartments)
@@ -98,7 +100,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $canManageDepartments ? 3 : 2 }}">
+                        <td colspan="{{ $canManageDepartments ? 4 : 3 }}">
                             <div class="empty-state">لا توجد أقسام حتى الآن</div>
                         </td>
                     </tr>

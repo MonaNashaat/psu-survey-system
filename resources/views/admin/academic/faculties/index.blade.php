@@ -47,6 +47,7 @@
             <thead>
                 <tr>
                     <th scope="col">الكلية</th>
+                    <th scope="col">كود الكلية</th>
                     @if($isUniversityAdmin)
                         <th>الإجراءات</th>
                     @endif
@@ -61,6 +62,8 @@
                                 <small class="academic-secondary"><bdi>{{ $faculty->name_en }}</bdi></small>
                             @endif
                         </td>
+
+                        <td><bdi>{{ $faculty->id }}</bdi></td>
 
                         @if($isUniversityAdmin)
                             <td>
@@ -82,7 +85,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $isUniversityAdmin ? 2 : 1 }}">
+                        <td colspan="{{ $isUniversityAdmin ? 3 : 2 }}">
                             <div class="empty-state">لا توجد كليات حتى الآن</div>
                         </td>
                     </tr>
