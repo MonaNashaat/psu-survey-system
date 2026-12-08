@@ -322,7 +322,13 @@ class SurveyWorkflowTest extends TestCase
             'answers' => [$question->id => '=1+1'],
         ])->assertRedirect(route('surveys.thankyou'));
 
-        $response = $this->actingAs($admin)->get(route('admin.surveys.analysis.export', $survey))
+        $exportUrl = route('admin.surveys.analysis.export', $survey);
+
+        $this->actingAs($admin)->get(route('admin.surveys.show', $survey))
+            ->assertOk()
+            ->assertSee('href="'.$exportUrl.'"', false);
+
+        $response = $this->get($exportUrl)
             ->assertDownload();
         $path = $response->baseResponse->getFile()->getPathname();
 
