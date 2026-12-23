@@ -31,49 +31,49 @@
         </div>
     @endif
 
-    <form method="GET" action="{{ route('admin.surveys.index') }}" class="card card-body">
-        <div class="grid-2">
-            <div class="form-group">
-                <label class="form-label" for="survey-title">اسم الاستبيان</label>
-                <input type="search" id="survey-title" name="title" value="{{ $title }}">
-            </div>
-            <div class="form-group">
-                <label class="form-label" for="survey-year">العام الدراسي</label>
-                <select id="survey-year" name="academic_year">
-                    <option value="">كل الأعوام</option>
-                    @foreach($academicYears as $year)
-                        <option value="{{ $year }}" @selected($academicYear === $year)>{{ $year }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label" for="survey-status">الحالة</label>
-                <select id="survey-status" name="status">
-                    <option value="">كل الحالات</option>
-                    <option value="active" @selected($status === 'active')>نشط</option>
-                    <option value="inactive" @selected($status === 'inactive')>غير نشط</option>
-                    <option value="archived" @selected($status === 'archived')>مؤرشف</option>
-                </select>
-            </div>
+    <form method="GET" action="{{ route('admin.surveys.index') }}" class="survey-filters">
+        <div class="form-group">
+            <label class="form-label" for="survey-title">اسم الاستبيان</label>
+            <input type="search" id="survey-title" class="form-control" name="title" value="{{ $title }}" placeholder="ابحث باسم الاستبيان">
         </div>
-        <div class="page-actions">
+        <div class="form-group">
+            <label class="form-label" for="survey-year">العام الدراسي</label>
+            <select id="survey-year" name="academic_year">
+                <option value="">كل الأعوام</option>
+                @foreach($academicYears as $year)
+                    <option value="{{ $year }}" @selected($academicYear === $year)>{{ $year }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="survey-status">الحالة</label>
+            <select id="survey-status" name="status">
+                <option value="">كل الحالات</option>
+                <option value="active" @selected($status === 'active')>نشط</option>
+                <option value="inactive" @selected($status === 'inactive')>غير نشط</option>
+                <option value="archived" @selected($status === 'archived')>مؤرشف</option>
+            </select>
+        </div>
+        <div class="survey-filter-actions">
             <button type="submit" class="btn btn-primary">بحث</button>
-            <a href="{{ route('admin.surveys.index') }}" class="btn btn-secondary">مسح الفلاتر</a>
+            @if($title !== '' || $academicYear !== '' || $status !== '')
+                <a href="{{ route('admin.surveys.index') }}" class="btn btn-secondary">مسح الفلاتر</a>
+            @endif
         </div>
     </form>
 
     @if($canSelectSurveys && $surveys->isNotEmpty())
-        <form id="survey-selection" method="POST" action="{{ route('admin.surveys.selection') }}" class="page-actions">
+        <form id="survey-selection" method="POST" action="{{ route('admin.surveys.selection') }}" class="survey-selection">
             @csrf
-            <button class="btn btn-secondary" type="submit" name="action" value="export">تصدير المحدد Excel</button>
-            <button class="btn btn-primary" type="submit" name="action" value="activate"
-                    onclick="return confirm('هل تريد تفعيل الاستبيانات المحددة لاستقبال الردود؟')">تفعيل المحدد</button>
-            <button class="btn btn-secondary" type="submit" name="action" value="deactivate"
-                    onclick="return confirm('هل تريد إيقاف استقبال الردود في الاستبيانات المحددة؟')">إيقاف المحدد</button>
+            <output id="survey-selection-count" aria-live="polite">المحدد: ٠</output>
+            <div class="survey-selection-actions">
+                <button class="btn btn-secondary" type="submit" name="action" value="export" disabled>تصدير المحدد Excel</button>
+                <button class="btn btn-secondary" type="submit" name="action" value="activate" disabled
+                        onclick="return confirm('هل تريد تفعيل الاستبيانات المحددة لاستقبال الردود؟')">تفعيل المحدد</button>
+                <button class="btn btn-secondary" type="submit" name="action" value="deactivate" disabled
+                        onclick="return confirm('هل تريد إيقاف استقبال الردود في الاستبيانات المحددة؟')">إيقاف المحدد</button>
+            </div>
         </form>
-        @error('survey_ids')
-            <p role="alert">{{ $message }}</p>
-        @enderror
     @endif
 
     <div class="table-wrap">
@@ -81,7 +81,7 @@
             <thead>
                 <tr>
                     @if($canSelectSurveys)
-                        <th scope="col">
+                        <th scope="col" class="survey-checkbox-cell">
                             @if($surveys->isNotEmpty())
                                 <input type="checkbox" id="select-visible-surveys" aria-label="تحديد كل الاستبيانات المعروضة">
                             @endif
@@ -128,7 +128,7 @@
 
                     <tr>
                         @if($canSelectSurveys)
-                            <td>
+                            <td class="survey-checkbox-cell">
                                 <input type="checkbox" form="survey-selection" name="survey_ids[]" value="{{ $survey->id }}"
                                        aria-label="تحديد {{ $survey->title }}">
                             </td>
@@ -233,17 +233,26 @@
 
         if (selectVisibleSurveys) {
             const surveyCheckboxes = Array.from(document.querySelectorAll('input[form="survey-selection"]'));
+            const selectionForm = document.getElementById('survey-selection');
+            const selectionCount = document.getElementById('survey-selection-count');
+            const selectionButtons = selectionForm.querySelectorAll('button[type="submit"]');
+
+            function updateSurveySelection() {
+                const selectedCount = surveyCheckboxes.filter(checkbox => checkbox.checked).length;
+                selectionCount.textContent = `المحدد: ${selectedCount.toLocaleString('ar-EG')}`;
+                selectionButtons.forEach(button => button.disabled = selectedCount === 0);
+                selectVisibleSurveys.checked = selectedCount === surveyCheckboxes.length;
+                selectVisibleSurveys.indeterminate = selectedCount > 0 && selectedCount < surveyCheckboxes.length;
+            }
 
             selectVisibleSurveys.addEventListener('change', () => {
                 surveyCheckboxes.forEach(checkbox => checkbox.checked = selectVisibleSurveys.checked);
-                selectVisibleSurveys.indeterminate = false;
+                updateSurveySelection();
             });
 
-            surveyCheckboxes.forEach(checkbox => checkbox.addEventListener('change', () => {
-                const selectedCount = surveyCheckboxes.filter(checkbox => checkbox.checked).length;
-                selectVisibleSurveys.checked = selectedCount === surveyCheckboxes.length;
-                selectVisibleSurveys.indeterminate = selectedCount > 0 && selectedCount < surveyCheckboxes.length;
-            }));
+            surveyCheckboxes.forEach(checkbox => checkbox.addEventListener('change', updateSurveySelection));
+            window.addEventListener('pageshow', updateSurveySelection);
+            updateSurveySelection();
         }
     </script>
 @endpush

@@ -566,6 +566,108 @@ tr:hover td {
         white-space: normal;
     }
 }
+.survey-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)) auto;
+    align-items: end;
+    gap: 12px;
+    margin-block-end: 16px;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+}
+
+.survey-filters .form-group {
+    margin: 0;
+}
+
+.survey-filters .form-label {
+    margin-block-end: 6px;
+    font-size: var(--text-small);
+}
+
+.survey-filters :is(.form-control, select) {
+    height: 42px;
+    padding: 8px 12px;
+    border-radius: 10px;
+}
+
+.survey-filter-actions,
+.survey-selection-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.survey-filter-actions .btn {
+    min-height: 42px;
+}
+
+.survey-selection {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 10px 16px;
+    color: var(--text-main);
+    font-size: var(--text-small);
+    font-weight: var(--weight-semibold);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.survey-selection + .table-wrap {
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+}
+
+.survey-selection .btn:disabled {
+    background: #f2f4f8;
+    color: var(--text-muted);
+    cursor: default;
+}
+
+.survey-checkbox-cell {
+    width: 48px;
+    padding-inline: 12px;
+    text-align: center;
+}
+
+.survey-checkbox-cell input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    vertical-align: middle;
+    accent-color: var(--primary);
+    cursor: pointer;
+}
+
+tr:has(.survey-checkbox-cell input:checked) td {
+    background: var(--primary-soft);
+}
+
+@media (max-width: 1150px) {
+    .survey-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .survey-filters .form-group:first-child,
+    .survey-filter-actions {
+        grid-column: 1 / -1;
+    }
+
+    .survey-filter-actions .btn,
+    .survey-selection .btn {
+        width: auto;
+    }
+}
+
 .academic-options {
     display: grid;
     gap: 10px;
