@@ -8,9 +8,10 @@
 @section('content')
     @php
         $currentUser = auth()->user();
+        $canSelectSurveys = $currentUser->canManageUniversitySurveys() || $currentUser->isFacultyAdmin() || $currentUser->isDepartmentAdmin();
     @endphp
 
-    @if($currentUser->canManageUniversitySurveys() || $currentUser->isFacultyAdmin() || $currentUser->isDepartmentAdmin())
+    @if($canSelectSurveys)
         <div class="page-actions survey-toolbar">
             <a href="{{ route('admin.surveys.create') }}" class="btn btn-primary">إنشاء استبيان جديد</a>
             <a href="{{ route('admin.surveys.export.active') }}" class="btn btn-secondary">تصدير الاستبيانات النشطة</a>
@@ -30,10 +31,62 @@
         </div>
     @endif
 
+    <form method="GET" action="{{ route('admin.surveys.index') }}" class="card card-body">
+        <div class="grid-2">
+            <div class="form-group">
+                <label class="form-label" for="survey-title">اسم الاستبيان</label>
+                <input type="search" id="survey-title" name="title" value="{{ $title }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="survey-year">العام الدراسي</label>
+                <select id="survey-year" name="academic_year">
+                    <option value="">كل الأعوام</option>
+                    @foreach($academicYears as $year)
+                        <option value="{{ $year }}" @selected($academicYear === $year)>{{ $year }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="survey-status">الحالة</label>
+                <select id="survey-status" name="status">
+                    <option value="">كل الحالات</option>
+                    <option value="active" @selected($status === 'active')>نشط</option>
+                    <option value="inactive" @selected($status === 'inactive')>غير نشط</option>
+                    <option value="archived" @selected($status === 'archived')>مؤرشف</option>
+                </select>
+            </div>
+        </div>
+        <div class="page-actions">
+            <button type="submit" class="btn btn-primary">بحث</button>
+            <a href="{{ route('admin.surveys.index') }}" class="btn btn-secondary">مسح الفلاتر</a>
+        </div>
+    </form>
+
+    @if($canSelectSurveys && $surveys->isNotEmpty())
+        <form id="survey-selection" method="POST" action="{{ route('admin.surveys.selection') }}" class="page-actions">
+            @csrf
+            <button class="btn btn-secondary" type="submit" name="action" value="export">تصدير المحدد Excel</button>
+            <button class="btn btn-primary" type="submit" name="action" value="activate"
+                    onclick="return confirm('هل تريد تفعيل الاستبيانات المحددة لاستقبال الردود؟')">تفعيل المحدد</button>
+            <button class="btn btn-secondary" type="submit" name="action" value="deactivate"
+                    onclick="return confirm('هل تريد إيقاف استقبال الردود في الاستبيانات المحددة؟')">إيقاف المحدد</button>
+        </form>
+        @error('survey_ids')
+            <p role="alert">{{ $message }}</p>
+        @enderror
+    @endif
+
     <div class="table-wrap">
         <table>
             <thead>
                 <tr>
+                    @if($canSelectSurveys)
+                        <th scope="col">
+                            @if($surveys->isNotEmpty())
+                                <input type="checkbox" id="select-visible-surveys" aria-label="تحديد كل الاستبيانات المعروضة">
+                            @endif
+                        </th>
+                    @endif
                     <th>العنوان</th>
                     <th>مستوى الاستبيان</th>
                     <th>نوع الربط</th>
@@ -64,9 +117,7 @@
                             ?? $survey->course_title
                             ?? '—';
 
-                        $surveyAcademicYear = $survey->courseOffering?->academic_year
-                            ?? $survey->academic_year
-                            ?? '—';
+                        $surveyAcademicYear = $survey->display_academic_year ?? '—';
 
                         $responsesCount = $survey->responses_count ?? $survey->responses()->count();
 
@@ -76,6 +127,12 @@
                     @endphp
 
                     <tr>
+                        @if($canSelectSurveys)
+                            <td>
+                                <input type="checkbox" form="survey-selection" name="survey_ids[]" value="{{ $survey->id }}"
+                                       aria-label="تحديد {{ $survey->title }}">
+                            </td>
+                        @endif
                         <td>{{ $survey->title }}</td>
 
                         <td>
@@ -160,8 +217,8 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="10">
-                            <div class="empty-state">لا توجد استبيانات حتى الآن</div>
+                        <td colspan="{{ $canSelectSurveys ? 11 : 10 }}">
+                            <div class="empty-state">{{ $title !== '' || $academicYear !== '' || $status !== '' ? 'لا توجد استبيانات مطابقة للفلاتر' : 'لا توجد استبيانات حتى الآن' }}</div>
                         </td>
                     </tr>
                 @endforelse
@@ -169,3 +226,24 @@
         </table>
     </div>
 @endsection
+
+@push('scripts')
+    <script>
+        const selectVisibleSurveys = document.getElementById('select-visible-surveys');
+
+        if (selectVisibleSurveys) {
+            const surveyCheckboxes = Array.from(document.querySelectorAll('input[form="survey-selection"]'));
+
+            selectVisibleSurveys.addEventListener('change', () => {
+                surveyCheckboxes.forEach(checkbox => checkbox.checked = selectVisibleSurveys.checked);
+                selectVisibleSurveys.indeterminate = false;
+            });
+
+            surveyCheckboxes.forEach(checkbox => checkbox.addEventListener('change', () => {
+                const selectedCount = surveyCheckboxes.filter(checkbox => checkbox.checked).length;
+                selectVisibleSurveys.checked = selectedCount === surveyCheckboxes.length;
+                selectVisibleSurveys.indeterminate = selectedCount > 0 && selectedCount < surveyCheckboxes.length;
+            }));
+        }
+    </script>
+@endpush

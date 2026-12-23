@@ -9,12 +9,10 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
 
 class ActiveSurveysExport implements FromCollection, WithHeadings
 {
-    protected User $user;
-
-    public function __construct(User $user)
-    {
-        $this->user = $user;
-    }
+    public function __construct(
+        protected User $user,
+        protected ?array $selectedIds = null,
+    ) {}
 
     public function collection()
 {
@@ -23,8 +21,13 @@ class ActiveSurveysExport implements FromCollection, WithHeadings
             'department',
             'courseOffering.course.department.faculty'
         ])
-        ->withCount('responses')
-        ->where('is_active', true);
+        ->withCount('responses');
+
+    if ($this->selectedIds === null) {
+        $query->where('is_active', true);
+    } else {
+        $query->whereKey($this->selectedIds);
+    }
 
     /*
     |--------------------------------------------------------------------------

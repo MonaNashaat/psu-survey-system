@@ -64,12 +64,14 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
             ->name('surveys.export.active');
 
         Route::patch('/surveys/close-active', [SurveyAdminController::class, 'closeActive'])->name('surveys.close-active');
+        Route::post('/surveys/selection', [SurveyAdminController::class, 'processSelection'])->name('surveys.selection');
 
         // dynamic routes after static routes
         Route::get('/surveys/{survey}', [SurveyAdminController::class, 'show'])->name('surveys.show');
         Route::get('/surveys/{survey}/edit', [SurveyAdminController::class, 'edit'])->name('surveys.edit');
         Route::put('/surveys/{survey}', [SurveyAdminController::class, 'update'])->name('surveys.update');
         Route::patch('/surveys/{survey}/close', [SurveyAdminController::class, 'close'])->name('surveys.close');
+        Route::patch('/surveys/{survey}/reopen', [SurveyAdminController::class, 'reopen'])->name('surveys.reopen');
         Route::patch('/surveys/{survey}/archive', [SurveyAdminController::class, 'archive'])->name('surveys.archive');
         Route::delete('/surveys/{survey}', [SurveyAdminController::class, 'destroy'])->name('surveys.destroy');
 

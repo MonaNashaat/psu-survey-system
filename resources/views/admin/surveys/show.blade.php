@@ -120,6 +120,12 @@
                                     @method('PATCH')
                                     <button class="btn btn-secondary" type="submit">إغلاق الاستبيان</button>
                                 </form>
+                            @else
+                                <form method="POST" action="{{ route('admin.surveys.reopen', $survey) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button class="btn btn-primary" type="submit">إعادة فتح الاستبيان</button>
+                                </form>
                             @endif
 
                             @if($responsesCount)

@@ -28,7 +28,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class SurveyAdminController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $surveys = $this->getVisibleSurveysQuery(auth()->user())
             ->with(['owner', 'faculty', 'department', 'courseOffering.course.department.faculty'])
@@ -39,7 +39,26 @@ class SurveyAdminController extends Controller
         $manageableSurveyIds = $manageableSurveys->modelKeys();
         $activeManageableCount = $manageableSurveys->where('is_active', true)->whereNull('archived_at')->count();
 
-        return view('admin.surveys.index', compact('surveys', 'manageableSurveyIds', 'activeManageableCount'));
+        $academicYears = $surveys->pluck('display_academic_year')->filter()->unique()->sortDesc()->values();
+        $title = trim($request->string('title')->toString());
+        $academicYear = $request->string('academic_year')->toString();
+        $status = $request->string('status')->toString();
+
+        $surveys = $surveys->filter(function (Survey $survey) use ($title, $academicYear, $status) {
+            $surveyStatus = match (true) {
+                (bool) $survey->archived_at => 'archived',
+                (bool) $survey->is_active => 'active',
+                default => 'inactive',
+            };
+
+            return ($title === '' || mb_stripos($survey->title, $title) !== false)
+                && ($academicYear === '' || $survey->display_academic_year === $academicYear)
+                && ($status === '' || $surveyStatus === $status);
+        });
+
+        return view('admin.surveys.index', compact(
+            'surveys', 'manageableSurveyIds', 'activeManageableCount', 'academicYears', 'title', 'academicYear', 'status'
+        ));
     }
 
     public function __construct(
@@ -282,6 +301,89 @@ class SurveyAdminController extends Controller
             return redirect()->route('admin.surveys.show', $survey)
                 ->with('success', 'تم إغلاق الاستبيان وإيقاف استقبال الردود.');
         }, 3);
+    }
+
+    public function reopen(Survey $survey)
+    {
+        $this->authorizeSurveyManagement($survey);
+
+        return DB::transaction(function () use ($survey) {
+            $survey = Survey::lockForMutation($survey->id);
+            $this->authorizeSurveyManagement($survey);
+            $redirect = redirect()->route('admin.surveys.show', $survey);
+
+            if ($survey->archived_at) {
+                return $redirect->with('error', 'لا يمكن إعادة فتح استبيان مؤرشف.');
+            }
+
+            if ($this->isAutomaticallyClosedAtLimit($survey)) {
+                return $redirect->with('error', 'لا يمكن إعادة فتح الاستبيان بعد بلوغ الحد الأقصى للردود مع تفعيل الإغلاق التلقائي.');
+            }
+
+            $survey->update(['is_active' => true]);
+
+            return $redirect->with('success', 'تمت إعادة فتح الاستبيان لاستقبال الردود.');
+        }, 3);
+    }
+
+    private function isAutomaticallyClosedAtLimit(Survey $survey): bool
+    {
+        return $survey->auto_close_on_limit && $survey->hasReachedResponseLimit();
+    }
+
+    public function processSelection(Request $request)
+    {
+        $validated = $request->validate([
+            'action' => 'required|in:export,activate,deactivate',
+            'survey_ids' => 'required|array|min:1',
+            'survey_ids.*' => 'required|integer|min:1|distinct',
+        ], [
+            'survey_ids.required' => 'اختاري استبيانًا واحدًا على الأقل.',
+        ]);
+
+        $ids = array_map('intval', $validated['survey_ids']);
+        $user = $request->user();
+
+        if ($validated['action'] === 'export') {
+            abort_unless($this->getVisibleSurveysQuery($user)->whereKey($ids)->count() === count($ids), 403);
+
+            return Excel::download(
+                new ActiveSurveysExport($user, $ids),
+                'selected-surveys-' . now()->format('Y-m-d-H-i') . '.xlsx'
+            );
+        }
+
+        $activate = $validated['action'] === 'activate';
+        sort($ids, SORT_NUMERIC);
+
+        [$updated, $skipped] = DB::transaction(function () use ($ids, $activate) {
+            $updated = 0;
+            $skipped = 0;
+
+            foreach ($ids as $id) {
+                $survey = Survey::lockForMutation($id);
+                $this->authorizeSurveyManagement($survey);
+
+                if ($survey->archived_at || ($activate && $this->isAutomaticallyClosedAtLimit($survey))) {
+                    $skipped++;
+                    continue;
+                }
+
+                if ((bool) $survey->is_active !== $activate) {
+                    $survey->update(['is_active' => $activate]);
+                    $updated++;
+                }
+            }
+
+            return [$updated, $skipped];
+        }, 3);
+
+        $message = "تم تغيير حالة {$updated} من الاستبيانات المحددة.";
+        if ($skipped > 0) {
+            $message .= " تم تخطي {$skipped} بسبب الأرشفة أو الإغلاق التلقائي عند بلوغ حد الردود.";
+        }
+
+        return back()->with('success', $message);
     }
 
     public function archive(Survey $survey)

@@ -124,6 +124,11 @@ class Survey extends Model
         return $this->scope_level === 'department';
     }
 
+    public function getDisplayAcademicYearAttribute(): ?string
+    {
+        return $this->courseOffering?->academic_year ?? $this->academic_year;
+    }
+
     public function isCourseSurvey(): bool
     {
         return !is_null($this->course_offering_id);

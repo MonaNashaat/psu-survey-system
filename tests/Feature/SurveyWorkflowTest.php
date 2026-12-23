@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\QuestionOption;
 use App\Models\Survey;
@@ -177,10 +178,22 @@ class SurveyWorkflowTest extends TestCase
         }
     }
 
-    public function test_admin_can_close_and_archive_a_survey_with_responses(): void
+    public function test_department_admin_can_close_reopen_and_archive_a_survey_with_responses(): void
     {
-        $admin = User::factory()->create(['role' => 'university_admin']);
-        $survey = Survey::create(['title' => 'University survey', 'scope_level' => 'university', 'owner_user_id' => $admin->id]);
+        $faculty = Faculty::create(['name_ar' => 'Faculty A']);
+        $department = Department::create(['name_ar' => 'Department A', 'faculty_id' => $faculty->id]);
+        $admin = User::factory()->create([
+            'role' => 'department_admin',
+            'faculty_id' => $faculty->id,
+            'department_id' => $department->id,
+        ]);
+        $survey = Survey::create([
+            'title' => 'Student feedback',
+            'scope_level' => 'department',
+            'department_id' => $department->id,
+            'owner_user_id' => $admin->id,
+            'academic_year' => '2025/2026',
+        ]);
         $option = $this->addScaleQuestion($survey);
         $this->post(route('surveys.submit', $survey), [
             'answers' => [$option->question_id => $option->id],
@@ -190,8 +203,22 @@ class SurveyWorkflowTest extends TestCase
             ->assertSessionHas('success');
         $this->get(route('surveys.show', $survey))->assertViewIs('surveys.closed');
 
+        $filters = ['title' => 'feedback', 'academic_year' => '2025/2026', 'status' => 'inactive'];
+        $this->get(route('admin.surveys.index', $filters))->assertOk()->assertSee('Student feedback');
+        $this->get(route('admin.surveys.index', array_replace($filters, ['academic_year' => '2024/2025'])))
+            ->assertOk()->assertDontSee('Student feedback');
+        $this->get(route('admin.surveys.index', array_replace($filters, ['title' => 'staff'])))
+            ->assertOk()->assertDontSee('Student feedback');
+
+        $this->get(route('admin.surveys.show', $survey))->assertOk()->assertSee('إعادة فتح الاستبيان');
+        $this->patch(route('admin.surveys.reopen', $survey))->assertSessionHas('success');
+        $this->assertTrue($survey->refresh()->isAvailableForSubmission());
+        $this->assertTrue($survey->questions()->whereKey($option->question_id)->exists());
+        $this->get(route('admin.surveys.index', $filters))->assertOk()->assertDontSee('Student feedback');
+
         $this->delete(route('admin.surveys.destroy', $survey))->assertSessionHas('error');
         $this->patch(route('admin.surveys.archive', $survey))->assertSessionHas('success');
+        $this->patch(route('admin.surveys.reopen', $survey))->assertSessionHas('error');
 
         $this->get(route('admin.surveys.show', $survey))
             ->assertOk()
@@ -202,6 +229,46 @@ class SurveyWorkflowTest extends TestCase
         $this->assertDatabaseCount('survey_responses', 1);
         $this->assertDatabaseCount('answers', 1);
         $this->get(route('admin.surveys.results', $survey))->assertOk();
+    }
+
+    public function test_selected_survey_actions_only_export_or_change_the_selected_surveys(): void
+    {
+        $faculty = Faculty::create(['name_ar' => 'Faculty A']);
+        $admin = User::factory()->create(['role' => 'faculty_admin', 'faculty_id' => $faculty->id]);
+        $attributes = ['scope_level' => 'faculty', 'faculty_id' => $faculty->id];
+        $selected = Survey::create($attributes + ['title' => 'Selected survey', 'is_active' => false]);
+        $unselected = Survey::create($attributes + ['title' => 'Unselected survey', 'is_active' => true]);
+        $archived = Survey::create($attributes + ['title' => 'Archived survey', 'is_active' => false, 'archived_at' => now()]);
+        $outside = Survey::create(['title' => 'Outside scope', 'scope_level' => 'university']);
+        $url = route('admin.surveys.selection');
+
+        $response = $this->actingAs($admin)->post($url, [
+            'action' => 'export',
+            'survey_ids' => [$selected->id],
+        ])->assertDownload();
+        $path = $response->baseResponse->getFile()->getPathname();
+
+        try {
+            $sheet = IOFactory::load($path)->getActiveSheet();
+            $this->assertSame('Selected survey', $sheet->getCell('B2')->getValue());
+            $this->assertSame(2, $sheet->getHighestDataRow());
+        } finally {
+            unlink($path);
+        }
+
+        $this->post($url, ['action' => 'export', 'survey_ids' => [$outside->id]])->assertForbidden();
+        $this->post($url, ['action' => 'activate', 'survey_ids' => [$selected->id, $outside->id]])->assertForbidden();
+        $this->assertFalse((bool) $selected->refresh()->is_active);
+
+        $this->post($url, ['action' => 'activate', 'survey_ids' => [$selected->id, $archived->id]])
+            ->assertSessionHas('success');
+        $this->assertTrue((bool) $selected->refresh()->is_active);
+        $this->assertFalse((bool) $archived->refresh()->is_active);
+
+        $this->post($url, ['action' => 'deactivate', 'survey_ids' => [$selected->id]])
+            ->assertSessionHas('success');
+        $this->assertFalse((bool) $selected->refresh()->is_active);
+        $this->assertTrue((bool) $unselected->refresh()->is_active);
     }
 
     public function test_bulk_close_only_affects_active_surveys_the_admin_can_manage(): void
