@@ -13,6 +13,7 @@ class SurveyTemplate extends Model
         'scope_level',
         'faculty_id',
         'department_id',
+        'owner_user_id',
 
         'is_active',
     ];
@@ -20,6 +21,11 @@ class SurveyTemplate extends Model
     public function faculty()
     {
         return $this->belongsTo(Faculty::class);
+    }
+
+    public function owner()
+    {
+        return $this->belongsTo(User::class, 'owner_user_id');
     }
 
     public function department()

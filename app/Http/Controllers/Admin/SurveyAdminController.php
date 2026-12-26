@@ -951,7 +951,7 @@ class SurveyAdminController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->isPresidencyAdmin() || $user->isUniversityUnit()) {
+        if ($user->isPresidencyAdmin()) {
 
             $faculties = collect();
 
@@ -960,7 +960,7 @@ class SurveyAdminController extends Controller
             $courses = collect();
 
             $courseOfferings = collect();
-        } else if ($user->isUniversityAdmin()) {
+        } else if ($user->canManageUniversitySurveys()) {
             $faculties = Faculty::orderBy('name_ar')->get();
             $departments = Department::with('faculty')->orderBy('name_ar')->get();
             $courses = Course::with('department.faculty')->orderBy('name_ar')->get();
@@ -1010,14 +1010,20 @@ class SurveyAdminController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->isPresidencyAdmin() || $user->isUniversityUnit()) {
+        if ($user->isPresidencyAdmin()) {
             return collect();
         }
 
-        if ($user->isUniversityAdmin()) {
+        if ($user->canManageUniversitySurveys()) {
             return SurveyTemplate::with(['faculty', 'department'])
                 ->where('is_active', true)
                 ->where('scope_level', 'university')
+                ->where(function ($query) use ($user) {
+                    $query->whereNull('owner_user_id');
+                    if ($user->isUniversityUnit()) {
+                        $query->orWhere('owner_user_id', $user->id);
+                    }
+                })
                 ->orderBy('name')
                 ->get();
         }

@@ -6,6 +6,7 @@ use App\Models\SurveyTemplate;
 use App\Models\SurveyTemplateQuestion;
 use App\Models\SurveyTemplateQuestionOption;
 use App\Models\SurveyTemplateSection;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -22,7 +23,9 @@ class PilotStudentSurveyTemplatesSeeder extends Seeder
     public function run(): void
     {
         DB::transaction(function () {
+            $owner = User::where('email', 'qac@psu.edu.eg')->firstOrFail();
             $this->saveTemplate(
+                $owner->id,
                 'استبيان رضا الطلاب عن فاعلية البرنامج التعليمي',
                 [
                     'الرضا عن القاعات الدراسية والمعامل' => [
@@ -53,6 +56,7 @@ class PilotStudentSurveyTemplatesSeeder extends Seeder
             );
 
             $this->saveTemplate(
+                $owner->id,
                 'استبيان رضا الطلاب عن المقررات الدراسية',
                 [
                     'الرضا عن المقرر' => [
@@ -91,7 +95,7 @@ class PilotStudentSurveyTemplatesSeeder extends Seeder
         });
     }
 
-    private function saveTemplate(string $name, array $sections, array $textQuestions): void
+    private function saveTemplate(int $ownerId, string $name, array $sections, array $textQuestions): void
     {
         $template = SurveyTemplate::firstOrNew(['name' => $name]);
         $template->fill([
@@ -99,6 +103,7 @@ class PilotStudentSurveyTemplatesSeeder extends Seeder
             'scope_level' => 'university',
             'faculty_id' => null,
             'department_id' => null,
+            'owner_user_id' => $ownerId,
             'is_active' => true,
         ])->save();
 

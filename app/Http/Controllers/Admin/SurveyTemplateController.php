@@ -22,6 +22,12 @@ class SurveyTemplateController extends Controller
             $templates = SurveyTemplate::with(['faculty', 'department'])
                 ->withCount(['sections', 'questions'])
                 ->where('scope_level', 'university')
+                ->where(function ($query) use ($user) {
+                    $query->whereNull('owner_user_id');
+                    if ($user->isUniversityUnit()) {
+                        $query->orWhere('owner_user_id', $user->id);
+                    }
+                })
                 ->latest()
                 ->get();
         } elseif ($user->isFacultyAdmin()) {
@@ -172,6 +178,7 @@ class SurveyTemplateController extends Controller
             $validated['scope_level'] = 'university';
             $validated['faculty_id'] = null;
             $validated['department_id'] = null;
+            $validated['owner_user_id'] = $user->id;
         } elseif ($user->isFacultyAdmin()) {
             $requestedScope = $validated['scope_level'] ?? 'faculty';
 
@@ -315,7 +322,8 @@ class SurveyTemplateController extends Controller
         $user = auth()->user();
 
         if ($user->canManageUniversitySurveys()) {
-            if ($template->scope_level === 'university') {
+            if ($template->scope_level === 'university'
+                && ($template->owner_user_id === null || (int) $template->owner_user_id === (int) $user->id)) {
                 return;
             }
 
