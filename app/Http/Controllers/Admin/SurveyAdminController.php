@@ -568,13 +568,14 @@ class SurveyAdminController extends Controller
 
         if ($user->monitoredAdmins()->exists()) {
             $monitored = $user->monitoredAdmins()->with('faculty')->get();
-            $surveys = $this->getMonitoredSurveysQuery($user)
+            $surveyQuery = $this->getMonitoredSurveysQuery($user)
                 ->with(['owner', 'faculty', 'department.faculty', 'courseOffering.course.department.faculty'])
                 ->withCount('responses')
-                ->latest()
-                ->get();
-            $facultySummary = Faculty::query()->orderBy('name_ar')->get()->map(function (Faculty $faculty) use ($surveys) {
-                $facultySurveys = $surveys->filter(fn (Survey $survey) =>
+                ->latest();
+            $allSurveys = (clone $surveyQuery)->get();
+            $surveys = $surveyQuery->paginate(15)->withQueryString();
+            $facultySummary = Faculty::query()->orderBy('name_ar')->get()->map(function (Faculty $faculty) use ($allSurveys) {
+                $facultySurveys = $allSurveys->filter(fn (Survey $survey) =>
                     (int) ($survey->faculty_id ?? $survey->department?->faculty_id ?? $survey->courseOffering?->course?->department?->faculty_id) === (int) $faculty->id
                 );
 
@@ -589,6 +590,8 @@ class SurveyAdminController extends Controller
                 'monitored' => $monitored,
                 'surveys' => $surveys,
                 'facultySummary' => $facultySummary,
+                'totalMonitoredResponses' => $allSurveys->sum('responses_count'),
+                'totalMonitoredSurveys' => $allSurveys->count(),
             ]);
         }
 

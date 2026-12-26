@@ -9,11 +9,11 @@
     <div class="grid-4">
         <div class="card stats-card">
             <div class="stats-title">إجمالي الاستبيانات</div>
-            <div class="stats-value">{{ $surveys->count() }}</div>
+            <div class="stats-value">{{ $totalMonitoredSurveys }}</div>
         </div>
         <div class="card stats-card">
             <div class="stats-title">إجمالي الردود</div>
-            <div class="stats-value">{{ $surveys->sum('responses_count') }}</div>
+            <div class="stats-value">{{ $totalMonitoredResponses }}</div>
         </div>
         <div class="card stats-card">
             <div class="stats-title">الحسابات المتابعة</div>
@@ -46,7 +46,7 @@
     <h2>الاستبيانات</h2>
     <div class="table-wrap">
         <table>
-            <thead><tr><th>الاستبيان</th><th>الكلية</th><th>القسم</th><th>عدد الردود</th><th>الحالة</th><th>التفاصيل</th></tr></thead>
+            <thead><tr><th>الاستبيان</th><th>الكلية</th><th>القسم</th><th>عدد الردود</th><th>الحالة</th></tr></thead>
             <tbody>
                 @forelse($surveys as $survey)
                     <tr>
@@ -55,12 +55,12 @@
                         <td>{{ $survey->department?->name_ar ?? $survey->courseOffering?->course?->department?->name_ar ?? '—' }}</td>
                         <td>{{ $survey->responses_count }}</td>
                         <td>{{ $survey->archived_at ? 'مؤرشف' : ($survey->is_active ? 'نشط' : 'غير نشط') }}</td>
-                        <td><a class="btn btn-secondary" href="{{ route('admin.surveys.show', $survey) }}">عرض</a></td>
                     </tr>
                 @empty
-                    <tr><td colspan="6"><div class="empty-state">لا توجد استبيانات للعرض</div></td></tr>
+                    <tr><td colspan="5"><div class="empty-state">لا توجد استبيانات للعرض</div></td></tr>
                 @endforelse
             </tbody>
         </table>
     </div>
+    {{ $surveys->links() }}
 @endsection
