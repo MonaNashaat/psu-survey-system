@@ -568,15 +568,14 @@ class SurveyAdminController extends Controller
 
         if ($user->monitoredAdmins()->exists()) {
             $monitored = $user->monitoredAdmins()->with('faculty')->get();
-            $monitoredIds = $monitored->modelKeys();
-            $surveys = Survey::with(['faculty', 'department.faculty', 'courseOffering.course.department.faculty'])
+            $surveys = $this->getMonitoredSurveysQuery($user)
+                ->with(['owner', 'faculty', 'department.faculty', 'courseOffering.course.department.faculty'])
                 ->withCount('responses')
-                ->whereIn('owner_user_id', $monitoredIds)
                 ->latest()
                 ->get();
             $facultySummary = Faculty::query()->orderBy('name_ar')->get()->map(function (Faculty $faculty) use ($surveys) {
                 $facultySurveys = $surveys->filter(fn (Survey $survey) =>
-                    (int) ($survey->faculty_id ?? $survey->courseOffering?->course?->department?->faculty_id) === (int) $faculty->id
+                    (int) ($survey->faculty_id ?? $survey->department?->faculty_id ?? $survey->courseOffering?->course?->department?->faculty_id) === (int) $faculty->id
                 );
 
                 return [
@@ -1050,7 +1049,7 @@ class SurveyAdminController extends Controller
     private function getVisibleSurveysQuery(User $user)
     {
         if ($user->monitoredAdmins()->exists()) {
-            return Survey::whereIn('owner_user_id', $user->monitoredAdmins()->select('users.id'));
+            return $this->getMonitoredSurveysQuery($user);
         }
 
         if ($user->canManageUniversitySurveys()) {
@@ -1071,6 +1070,29 @@ class SurveyAdminController extends Controller
         return Survey::whereHas('permissions', function ($query) use ($user) {
             $query->where('user_id', $user->id)
                 ->where('permission_type', 'view_results');
+        });
+    }
+
+    private function getMonitoredSurveysQuery(User $user)
+    {
+        $monitoredAdmins = $user->monitoredAdmins()->get(['users.id', 'users.role', 'users.faculty_id', 'users.department_id']);
+        $ownerIds = $monitoredAdmins->modelKeys();
+        $facultyIds = $monitoredAdmins->whereNotNull('faculty_id')->pluck('faculty_id')->unique();
+        $departmentIds = $monitoredAdmins->whereNotNull('department_id')->pluck('department_id')->unique();
+
+        return Survey::query()->where(function ($query) use ($ownerIds, $facultyIds, $departmentIds) {
+            $query->whereIn('owner_user_id', $ownerIds);
+
+            if ($facultyIds->isNotEmpty()) {
+                $query->orWhereIn('faculty_id', $facultyIds)
+                    ->orWhereHas('department', fn ($department) => $department->whereIn('faculty_id', $facultyIds))
+                    ->orWhereHas('courseOffering.course.department', fn ($department) => $department->whereIn('faculty_id', $facultyIds));
+            }
+
+            if ($departmentIds->isNotEmpty()) {
+                $query->orWhereIn('department_id', $departmentIds)
+                    ->orWhereHas('courseOffering.course', fn ($course) => $course->whereIn('department_id', $departmentIds));
+            }
         });
     }
 
@@ -1159,7 +1181,7 @@ class SurveyAdminController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->monitoredAdmins()->whereKey($survey->owner_user_id)->exists()) {
+        if ($this->isSurveyWithinMonitoringScope($user, $survey)) {
             return;
         }
 
@@ -1218,6 +1240,11 @@ class SurveyAdminController extends Controller
         if (!$hasPermission) {
             abort(403, 'ليس لديك صلاحية الوصول إلى هذا الاستبيان');
         }
+    }
+
+    private function isSurveyWithinMonitoringScope(User $user, Survey $survey): bool
+    {
+        return $user->canMonitorSurvey($survey);
     }
 
     private function authorizeSurveyManagement(Survey $survey): void

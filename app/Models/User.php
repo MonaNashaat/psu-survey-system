@@ -152,7 +152,7 @@ class User extends Authenticatable
     }
     public function canViewSurveyResults(Survey $survey): bool
     {
-        if ($this->monitoredAdmins()->whereKey($survey->owner_user_id)->exists()) {
+        if ($this->canMonitorSurvey($survey)) {
             return true;
         }
 
@@ -187,5 +187,23 @@ class User extends Authenticatable
         }
     
         return false;
+    }
+
+    public function canMonitorSurvey(Survey $survey): bool
+    {
+        if ($this->monitoredAdmins()->whereKey($survey->owner_user_id)->exists()) {
+            return true;
+        }
+
+        $facultyIds = $this->monitoredAdmins()->whereNotNull('faculty_id')->pluck('faculty_id')->unique();
+        if ($facultyIds->contains((int) $survey->faculty_id)
+            || $facultyIds->contains((int) $survey->department?->faculty_id)
+            || $facultyIds->contains((int) $survey->courseOffering?->course?->department?->faculty_id)) {
+            return true;
+        }
+
+        $departmentIds = $this->monitoredAdmins()->whereNotNull('department_id')->pluck('department_id')->unique();
+        return $departmentIds->contains((int) $survey->department_id)
+            || $departmentIds->contains((int) $survey->courseOffering?->course?->department_id);
     }
 }

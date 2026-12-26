@@ -28,6 +28,11 @@ class SurveyWorkflowTest extends TestCase
             'faculty_id' => $faculty->id,
         ]);
         $otherAdmin = User::factory()->create(['role' => 'university_admin']);
+        $programAdmin = User::factory()->create([
+            'role' => 'department_admin',
+            'faculty_id' => $faculty->id,
+            'department_id' => $department->id,
+        ]);
         $monitoredSurvey = Survey::create([
             'title' => 'Faculty survey',
             'scope_level' => 'faculty',
@@ -46,6 +51,13 @@ class SurveyWorkflowTest extends TestCase
             'scope_level' => 'university',
             'owner_user_id' => $otherAdmin->id,
         ]);
+        $programSurvey = Survey::create([
+            'title' => 'Program survey',
+            'scope_level' => 'department',
+            'faculty_id' => $faculty->id,
+            'department_id' => $department->id,
+            'owner_user_id' => $programAdmin->id,
+        ]);
 
         $supervisor->monitoredAdmins()->attach($monitoredAdmin);
         $this->actingAs($supervisor)->get(route('admin.dashboard'))
@@ -53,12 +65,15 @@ class SurveyWorkflowTest extends TestCase
             ->assertViewIs('admin.monitoring.dashboard')
             ->assertSee('Faculty survey')
             ->assertSee('Department survey')
+            ->assertSee('Program survey')
             ->assertDontSee('Private survey');
         $this->get(route('admin.surveys.show', $monitoredSurvey))->assertOk();
         $this->get(route('admin.surveys.results', $monitoredSurvey))->assertOk();
+        $this->get(route('admin.surveys.show', $programSurvey))->assertOk();
+        $this->get(route('admin.surveys.results', $programSurvey))->assertOk();
         $this->get(route('admin.surveys.show', $privateSurvey))->assertForbidden();
         $this->get(route('admin.surveys.results', $privateSurvey))->assertForbidden();
-        $this->get(route('admin.surveys.index'))->assertOk()->assertSee('Faculty survey')->assertDontSee('Private survey');
+        $this->get(route('admin.surveys.index'))->assertOk()->assertSee('Faculty survey')->assertSee('Program survey')->assertDontSee('Private survey');
         $this->assertSame(1, $supervisor->monitoredAdmins()->count());
     }
 
