@@ -8,7 +8,7 @@
 @section('content')
     @php
         $currentUser = auth()->user();
-        $canSelectSurveys = $currentUser->canManageUniversitySurveys() || $currentUser->isFacultyAdmin() || $currentUser->isDepartmentAdmin();
+        $canSelectSurveys = !$isMonitoringOnly && ($currentUser->canManageUniversitySurveys() || $currentUser->isFacultyAdmin() || $currentUser->isDepartmentAdmin());
     @endphp
 
     @if($canSelectSurveys)

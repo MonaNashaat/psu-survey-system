@@ -62,5 +62,35 @@
             </tbody>
         </table>
     </div>
-    {{ $surveys->links() }}
+    <div class="monitoring-pagination">{{ $surveys->links() }}</div>
 @endsection
+
+@push('styles')
+    <style>
+        .monitoring-pagination nav {
+            display: flex;
+            justify-content: center;
+            margin-block: 12px 20px;
+        }
+
+        .monitoring-pagination nav > div:first-child {
+            display: none;
+        }
+
+        .monitoring-pagination nav > div:last-child > span,
+        .monitoring-pagination nav > div:last-child > a {
+            display: inline-flex;
+            min-width: 34px;
+            height: 34px;
+            align-items: center;
+            justify-content: center;
+            margin-inline: 2px;
+            padding-inline: 9px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: #fff;
+            color: var(--primary);
+            font-size: 0.8rem;
+        }
+    </style>
+@endpush
