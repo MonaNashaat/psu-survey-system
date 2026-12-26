@@ -30,7 +30,6 @@ class SurveyAdminController extends Controller
 {
     public function index(Request $request)
     {
-        $isMonitoringOnly = auth()->user()->monitoredAdmins()->exists();
         $surveys = $this->getVisibleSurveysQuery(auth()->user())
             ->with(['owner', 'faculty', 'department', 'courseOffering.course.department.faculty'])
             ->withCount('responses')
@@ -58,7 +57,7 @@ class SurveyAdminController extends Controller
         });
 
         return view('admin.surveys.index', compact(
-            'surveys', 'manageableSurveyIds', 'activeManageableCount', 'academicYears', 'title', 'academicYear', 'status', 'isMonitoringOnly'
+            'surveys', 'manageableSurveyIds', 'activeManageableCount', 'academicYears', 'title', 'academicYear', 'status'
         ));
     }
 

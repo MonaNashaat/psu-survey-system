@@ -8,7 +8,7 @@
 @section('content')
     @php
         $currentUser = auth()->user();
-        $canSelectSurveys = !$isMonitoringOnly && ($currentUser->canManageUniversitySurveys() || $currentUser->isFacultyAdmin() || $currentUser->isDepartmentAdmin());
+        $canSelectSurveys = $currentUser->canManageUniversitySurveys() || $currentUser->isFacultyAdmin() || $currentUser->isDepartmentAdmin();
     @endphp
 
     @if($canSelectSurveys)
@@ -121,9 +121,8 @@
 
                         $responsesCount = $survey->responses_count ?? $survey->responses()->count();
 
-                        $canEdit = in_array($survey->id, $manageableSurveyIds, true)
-                            && !$survey->archived_at
-                            && !$responsesCount;
+                        $canManageThisSurvey = in_array($survey->id, $manageableSurveyIds, true);
+                        $canEdit = $canManageThisSurvey && !$survey->archived_at && !$responsesCount;
                     @endphp
 
                     <tr>
@@ -146,7 +145,6 @@
                                 <span class="badge badge-secondary">قسم</span>
                             @endif
                         </td>
-
                         <td>
                             @if($isCourseSurvey)
                                 <span class="badge badge-success">مقرر</span>
@@ -186,6 +184,7 @@
                         </td>
 
                         <td>
+                            @if($canManageThisSurvey)
                             <div class="page-actions" style="margin:0;">
                                 @if(
 
@@ -213,11 +212,12 @@
                                     <a href="{{ route('admin.surveys.export.pdf', $survey->id) }}" class="btn btn-secondary">PDF</a>
                                 @endif
                             </div>
+                            @endif
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $canSelectSurveys ? 11 : 10 }}">
+                        <td colspan="{{ ($canSelectSurveys ? 1 : 0) + 10 }}">
                             <div class="empty-state">{{ $title !== '' || $academicYear !== '' || $status !== '' ? 'لا توجد استبيانات مطابقة للفلاتر' : 'لا توجد استبيانات حتى الآن' }}</div>
                         </td>
                     </tr>

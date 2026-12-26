@@ -18,7 +18,7 @@ class SurveyTemplateController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->isUniversityAdmin()) {
+        if ($user->canManageUniversitySurveys()) {
             $templates = SurveyTemplate::with(['faculty', 'department'])
                 ->withCount(['sections', 'questions'])
                 ->where('scope_level', 'university')
@@ -168,7 +168,7 @@ class SurveyTemplateController extends Controller
         $validated = $request->validate($rules);
         $user = auth()->user();
 
-        if ($user->isUniversityAdmin()) {
+        if ($user->canManageUniversitySurveys()) {
             $validated['scope_level'] = 'university';
             $validated['faculty_id'] = null;
             $validated['department_id'] = null;
@@ -265,7 +265,7 @@ class SurveyTemplateController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->isUniversityAdmin()) {
+        if ($user->canManageUniversitySurveys()) {
             $faculties = Faculty::orderBy('name_ar')->get();
             $departments = Department::with('faculty')->orderBy('name_ar')->get();
         } elseif ($user->isFacultyAdmin()) {
@@ -289,7 +289,7 @@ class SurveyTemplateController extends Controller
 
     private function resolveTemplateScope(array $validated, $user): array
     {
-        if ($user->isUniversityAdmin()) {
+        if ($user->canManageUniversitySurveys()) {
             return ['university', null, null];
         }
 
@@ -314,7 +314,7 @@ class SurveyTemplateController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->isUniversityAdmin()) {
+        if ($user->canManageUniversitySurveys()) {
             if ($template->scope_level === 'university') {
                 return;
             }

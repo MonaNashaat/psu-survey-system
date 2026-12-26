@@ -48,7 +48,7 @@
                    class="sidebar-link {{ request()->routeIs('admin.surveys.*') ? 'active' : '' }}">
                     <span>الاستبيانات</span>
                 </a>
-                @if(auth()->user()->isUniversityAdmin() || auth()->user()->isFacultyAdmin() || auth()->user()->isDepartmentAdmin())
+                @if(auth()->user()->canManageUniversitySurveys() || auth()->user()->isFacultyAdmin() || auth()->user()->isDepartmentAdmin())
                     <a href="{{ route('admin.templates.index') }}"
                     class="sidebar-link {{ request()->routeIs('admin.templates.*') ? 'active' : '' }}">
                         <span>قوالب الاستبيانات</span>

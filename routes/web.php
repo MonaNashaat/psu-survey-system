@@ -92,7 +92,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () 
     |--------------------------------------------------------------------------
     */
 
-    Route::middleware(['role:university_admin,faculty_admin,department_admin'])->prefix('templates')->name('templates.')->group(function () {
+    Route::middleware(['role:university_admin,university_unit,faculty_admin,department_admin'])->prefix('templates')->name('templates.')->group(function () {
         Route::get('/', [SurveyTemplateController::class, 'index'])->name('index');
         Route::get('/create', [SurveyTemplateController::class, 'create'])->name('create');
         Route::post('/', [SurveyTemplateController::class, 'store'])->name('store');
