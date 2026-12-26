@@ -13,7 +13,10 @@ return new class extends Migration
             $table->foreignId('supervisor_user_id')->constrained('users')->cascadeOnDelete();
             $table->foreignId('monitored_user_id')->constrained('users')->cascadeOnDelete();
             $table->timestamps();
-            $table->unique(['supervisor_user_id', 'monitored_user_id']);
+            $table->unique(
+                ['supervisor_user_id', 'monitored_user_id'],
+                'monitoring_supervisor_monitored_unique'
+            );
         });
     }
 
