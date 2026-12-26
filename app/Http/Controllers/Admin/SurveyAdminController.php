@@ -30,7 +30,8 @@ class SurveyAdminController extends Controller
 {
     public function index(Request $request)
     {
-        $surveys = $this->getVisibleSurveysQuery(auth()->user())
+        $surveys = Survey::query()
+            ->where('owner_user_id', auth()->id())
             ->with(['owner', 'faculty', 'department', 'courseOffering.course.department.faculty'])
             ->withCount('responses')
             ->latest()

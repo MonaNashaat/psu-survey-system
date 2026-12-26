@@ -73,7 +73,11 @@ class SurveyWorkflowTest extends TestCase
         $this->get(route('admin.surveys.results', $programSurvey))->assertOk();
         $this->get(route('admin.surveys.show', $privateSurvey))->assertForbidden();
         $this->get(route('admin.surveys.results', $privateSurvey))->assertForbidden();
-        $this->get(route('admin.surveys.index'))->assertOk()->assertSee('Faculty survey')->assertSee('Program survey')->assertDontSee('Private survey');
+        $this->get(route('admin.surveys.index'))
+            ->assertOk()
+            ->assertDontSee('Faculty survey')
+            ->assertDontSee('Program survey')
+            ->assertDontSee('Private survey');
         $this->assertSame(1, $supervisor->monitoredAdmins()->count());
     }
 
@@ -339,6 +343,7 @@ class SurveyWorkflowTest extends TestCase
             'title' => 'Faculty A survey',
             'scope_level' => 'faculty',
             'faculty_id' => $faculty->id,
+            'owner_user_id' => $admin->id,
             'is_active' => true,
         ]);
         $departmentSurvey = Survey::create([
