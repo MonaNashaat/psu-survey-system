@@ -38,6 +38,23 @@
                     </div>
                 </div>
 
+                <div class="form-group">
+                    <label class="form-label">الأدمنز الذين يتابعهم هذا الحساب</label>
+                    <div class="grid-2">
+                        @foreach($monitorableAdmins as $monitorableAdmin)
+                            <label class="checkbox-row">
+                                <input type="checkbox" name="monitored_admin_ids[]" value="{{ $monitorableAdmin->id }}"
+                                    @checked(in_array($monitorableAdmin->id, old('monitored_admin_ids', $user->monitoredAdmins->pluck('id')->all())))>
+                                {{ $monitorableAdmin->name }} ({{ $monitorableAdmin->roleLabel() }})
+                                @if($monitorableAdmin->faculty)
+                                    — {{ $monitorableAdmin->faculty->name_ar }}
+                                @endif
+                            </label>
+                        @endforeach
+                    </div>
+                    <small>تظهر استبيانات الحسابات المحددة في لوحة المتابعة للعرض فقط.</small>
+                </div>
+
                 <div class="grid-2">
                     <div class="form-group">
                         <label class="form-label">نوع المستخدم</label>

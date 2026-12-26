@@ -63,8 +63,9 @@ class UserManagementController extends Controller
 
         $faculties = Faculty::orderBy('name_ar')->get();
         $departments = Department::with('faculty')->orderBy('name_ar')->get();
+        $monitorableAdmins = User::whereIn('role', ['faculty_admin', 'department_admin'])->orderBy('name')->get();
 
-        return view('admin.users.edit', compact('user', 'faculties', 'departments'));
+        return view('admin.users.edit', compact('user', 'faculties', 'departments', 'monitorableAdmins'));
     }
 
     public function update(Request $request, User $user)
@@ -86,6 +87,15 @@ class UserManagementController extends Controller
         }
 
         $user->update($data);
+        $monitorableIds = $request->input('monitored_admin_ids', []);
+        if (!is_array($monitorableIds)) {
+            $monitorableIds = [];
+        }
+        $monitorableIds = User::whereIn('role', ['faculty_admin', 'department_admin'])
+            ->whereKey($monitorableIds)
+            ->where('id', '!=', $user->id)
+            ->pluck('id');
+        $user->monitoredAdmins()->sync($monitorableIds);
 
         return redirect()->route('admin.users.index')
             ->with('success', 'تم تعديل المستخدم بنجاح');
@@ -139,6 +149,8 @@ class UserManagementController extends Controller
             'faculty_id' => 'nullable|exists:faculties,id',
             'department_id' => 'nullable|exists:departments,id',
             'password' => $user ? 'nullable|string|min:6' : 'required|string|min:6',
+            'monitored_admin_ids' => 'nullable|array',
+            'monitored_admin_ids.*' => 'integer|exists:users,id',
         ];
 
         $validated = $request->validate($rules);

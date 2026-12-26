@@ -41,7 +41,7 @@
 
                 <a href="{{ route('admin.dashboard') }}"
                    class="sidebar-link {{ request()->routeIs('admin.dashboard') || request()->routeIs('admin.home') ? 'active' : '' }}">
-                    <span>لوحة المؤشرات</span>
+                    <span>{{ auth()->user()->monitoredAdmins()->exists() ? 'متابعة الاستبيانات' : 'لوحة المؤشرات' }}</span>
                 </a>
 
                 <a href="{{ route('admin.surveys.index') }}"

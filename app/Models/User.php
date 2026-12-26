@@ -71,6 +71,18 @@ class User extends Authenticatable
             ->withTimestamps();
     }
 
+    public function monitoredAdmins()
+    {
+        return $this->belongsToMany(self::class, 'user_survey_monitoring', 'supervisor_user_id', 'monitored_user_id')
+            ->withTimestamps();
+    }
+
+    public function surveySupervisors()
+    {
+        return $this->belongsToMany(self::class, 'user_survey_monitoring', 'monitored_user_id', 'supervisor_user_id')
+            ->withTimestamps();
+    }
+
     public function isUniversityAdmin(): bool
     {
         return $this->role === 'university_admin';
@@ -140,6 +152,10 @@ class User extends Authenticatable
     }
     public function canViewSurveyResults(Survey $survey): bool
     {
+        if ($this->monitoredAdmins()->whereKey($survey->owner_user_id)->exists()) {
+            return true;
+        }
+
         // University and presidency admins can view results
         // only for university surveys they own.
         if ($this->canManageUniversitySurveys()) {

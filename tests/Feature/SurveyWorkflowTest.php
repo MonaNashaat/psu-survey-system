@@ -18,6 +18,50 @@ class SurveyWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_monitoring_dashboard_shows_surveys_and_results_only_for_assigned_admins(): void
+    {
+        $faculty = Faculty::create(['name_ar' => 'Faculty A']);
+        $department = Department::create(['name_ar' => 'Department A', 'faculty_id' => $faculty->id]);
+        $supervisor = User::factory()->create(['role' => 'university_unit']);
+        $monitoredAdmin = User::factory()->create([
+            'role' => 'faculty_admin',
+            'faculty_id' => $faculty->id,
+        ]);
+        $otherAdmin = User::factory()->create(['role' => 'university_admin']);
+        $monitoredSurvey = Survey::create([
+            'title' => 'Faculty survey',
+            'scope_level' => 'faculty',
+            'faculty_id' => $faculty->id,
+            'owner_user_id' => $monitoredAdmin->id,
+        ]);
+        $departmentSurvey = Survey::create([
+            'title' => 'Department survey',
+            'scope_level' => 'department',
+            'faculty_id' => $faculty->id,
+            'department_id' => $department->id,
+            'owner_user_id' => $monitoredAdmin->id,
+        ]);
+        $privateSurvey = Survey::create([
+            'title' => 'Private survey',
+            'scope_level' => 'university',
+            'owner_user_id' => $otherAdmin->id,
+        ]);
+
+        $supervisor->monitoredAdmins()->attach($monitoredAdmin);
+        $this->actingAs($supervisor)->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertViewIs('admin.monitoring.dashboard')
+            ->assertSee('Faculty survey')
+            ->assertSee('Department survey')
+            ->assertDontSee('Private survey');
+        $this->get(route('admin.surveys.show', $monitoredSurvey))->assertOk();
+        $this->get(route('admin.surveys.results', $monitoredSurvey))->assertOk();
+        $this->get(route('admin.surveys.show', $privateSurvey))->assertForbidden();
+        $this->get(route('admin.surveys.results', $privateSurvey))->assertForbidden();
+        $this->get(route('admin.surveys.index'))->assertOk()->assertSee('Faculty survey')->assertDontSee('Private survey');
+        $this->assertSame(1, $supervisor->monitoredAdmins()->count());
+    }
+
     public function test_editing_a_template_persists_required_and_optional_questions(): void
     {
         $admin = User::factory()->create(['role' => 'university_admin']);

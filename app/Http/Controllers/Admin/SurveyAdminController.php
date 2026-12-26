@@ -566,6 +566,33 @@ class SurveyAdminController extends Controller
     {
         $user = auth()->user();
 
+        if ($user->monitoredAdmins()->exists()) {
+            $monitored = $user->monitoredAdmins()->with('faculty')->get();
+            $monitoredIds = $monitored->modelKeys();
+            $surveys = Survey::with(['faculty', 'department.faculty', 'courseOffering.course.department.faculty'])
+                ->withCount('responses')
+                ->whereIn('owner_user_id', $monitoredIds)
+                ->latest()
+                ->get();
+            $facultySummary = Faculty::query()->orderBy('name_ar')->get()->map(function (Faculty $faculty) use ($surveys) {
+                $facultySurveys = $surveys->filter(fn (Survey $survey) =>
+                    (int) ($survey->faculty_id ?? $survey->courseOffering?->course?->department?->faculty_id) === (int) $faculty->id
+                );
+
+                return [
+                    'faculty' => $faculty,
+                    'surveys' => $facultySurveys->count(),
+                    'responses' => $facultySurveys->sum('responses_count'),
+                ];
+            })->filter(fn ($row) => $row['surveys'] > 0)->values();
+
+            return view('admin.monitoring.dashboard', [
+                'monitored' => $monitored,
+                'surveys' => $surveys,
+                'facultySummary' => $facultySummary,
+            ]);
+        }
+
         $surveys = $this->getVisibleSurveysQuery($user)
             ->with(['faculty', 'department', 'courseOffering.course.department.faculty'])
             ->withCount('responses')
@@ -1022,6 +1049,10 @@ class SurveyAdminController extends Controller
 
     private function getVisibleSurveysQuery(User $user)
     {
+        if ($user->monitoredAdmins()->exists()) {
+            return Survey::whereIn('owner_user_id', $user->monitoredAdmins()->select('users.id'));
+        }
+
         if ($user->canManageUniversitySurveys()) {
             return Survey::where('scope_level', 'university')
                 ->where('owner_user_id', $user->id);
@@ -1127,6 +1158,10 @@ class SurveyAdminController extends Controller
     private function authorizeSurveyAccess(Survey $survey): void
     {
         $user = auth()->user();
+
+        if ($user->monitoredAdmins()->whereKey($survey->owner_user_id)->exists()) {
+            return;
+        }
 
         // University-level accounts: access only their own surveys.
         if ($user->canManageUniversitySurveys()) {
